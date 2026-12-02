@@ -1,0 +1,6 @@
+{
+  "name": "Fashion Hub",
+  "description": "Contemporary apparel, ethnic couture, footwear, and accessories for Men, Women, and Kids.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
