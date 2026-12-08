@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { ArrowRight, Minus, Plus, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import { GarmentVisual } from '../components/GarmentVisual';
-import { COUPON_CODES } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 
 export const CartPage: React.FC = () => {
   const {
     products,
+    coupons,
     cart,
     cartTotals,
     appliedCoupon,
@@ -94,6 +94,9 @@ export const CartPage: React.FC = () => {
                         silhouette={product.silhouette}
                         colorHex={colorObj.hex}
                         accentHex={colorObj.accentHex}
+                        pattern={product.pattern}
+                        backdropTint={product.backdropTint}
+                        imageUrl={product.galleryImages?.[0]}
                       />
                     </button>
 
@@ -221,7 +224,7 @@ export const CartPage: React.FC = () => {
                 )}
 
                 <div className="pt-1 flex flex-wrap gap-2">
-                  {COUPON_CODES.map((c) => (
+                  {coupons.map((c) => (
                     <button
                       key={c.code}
                       type="button"

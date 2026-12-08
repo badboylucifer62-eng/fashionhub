@@ -397,6 +397,97 @@
         }
       },
       "required": ["name", "email", "subject", "message", "createdAt"]
+    },
+    "CatalogProduct": {
+      "title": "CatalogProduct",
+      "description": "Live catalog product managed by Fashion Hub administrators",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "department": { "type": "string", "enum": ["men", "women", "kids"] },
+        "category": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "subcategory": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "ageGroup": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "brand": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1200 },
+        "fabric": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "fit": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "careInstructions": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "originalPrice": { "type": "number" },
+        "price": { "type": "number" },
+        "sizes": { "type": "array" },
+        "colors": { "type": "array" },
+        "stock": { "type": "integer" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "silhouette": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "pattern": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "lookbookImage": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "galleryImages": { "type": "array" },
+        "model3dUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "isNewArrival": { "type": "boolean" },
+        "isTrending": { "type": "boolean" },
+        "isBestSeller": { "type": "boolean" },
+        "collectionName": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "seasonalEdit": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "offerTag": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "matchingProductIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sku", "name", "department", "category", "brand", "description", "originalPrice", "price", "sizes", "colors", "stock", "silhouette", "createdAt", "updatedAt"]
+    },
+    "CatalogCategory": {
+      "title": "CatalogCategory",
+      "description": "Custom storefront category created by administrators",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "department": { "type": "string", "enum": ["men", "women", "kids"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "subcategories": { "type": "array" },
+        "ageGroup": { "type": "string", "minLength": 0, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "department", "name", "createdAt", "updatedAt"]
+    },
+    "CatalogCoupon": {
+      "title": "CatalogCoupon",
+      "description": "Live promotional coupon code managed by administrators",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 200 },
+        "type": { "type": "string", "enum": ["percent", "flat"] },
+        "value": { "type": "number" },
+        "minSubtotal": { "type": "number" },
+        "maxDiscount": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "description", "type", "value", "minSubtotal", "active", "createdAt", "updatedAt"]
+    },
+    "FashionCollection": {
+      "title": "FashionCollection",
+      "description": "Curated seasonal collection or daily fashion dispatch published by administrators",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "season": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "subtitle": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "department": { "type": "string", "enum": ["all", "men", "women", "kids"] },
+        "highlightTag": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "featuredProductIds": { "type": "array" },
+        "isDailyUpdate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "season", "subtitle", "department", "isDailyUpdate", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -431,6 +522,22 @@
     "/inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/ContactInquiry" },
       "description": "Customer contact inquiries (admin-only reads)"
+    },
+    "/catalog_products/{productId}": {
+      "schema": { "$ref": "#/entities/CatalogProduct" },
+      "description": "Dynamic catalog products readable publicly, writable strictly by verified admin"
+    },
+    "/catalog_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CatalogCategory" },
+      "description": "Custom storefront categories readable publicly, writable strictly by verified admin"
+    },
+    "/catalog_coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/CatalogCoupon" },
+      "description": "Promotional coupons readable publicly, writable strictly by verified admin"
+    },
+    "/catalog_collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/FashionCollection" },
+      "description": "Seasonal collections and daily fashion updates readable publicly, writable strictly by verified admin"
     }
   }
 }

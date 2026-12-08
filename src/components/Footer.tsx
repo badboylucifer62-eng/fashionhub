@@ -48,11 +48,11 @@ export const Footer: React.FC = () => {
               Curated Edits
             </h3>
             <div className="flex flex-col gap-2.5">
+              {navItem('Matching Outfits', 'matching')}
+              {navItem('AI Fashion Design Studio', 'ai-studio')}
               {navItem('3D Virtual Showroom', 'showroom')}
               {navItem('All Collections', 'collections')}
               {navItem('Special Offers & Coupons', 'offers')}
-              {navItem('About Fashion Hub', 'about')}
-              {navItem('Contact Concierge', 'contact')}
             </div>
           </div>
 
@@ -63,8 +63,10 @@ export const Footer: React.FC = () => {
             <div className="flex flex-col gap-2.5">
               {navItem('My Account & Orders', 'account')}
               {navItem('Saved Wishlist', 'wishlist')}
+              {navItem('Compare Pieces', 'compare')}
               {navItem('Shopping Cart', 'cart')}
-              {navItem('Checkout & Payments', 'checkout')}
+              {navItem('About Us', 'about')}
+              {navItem('Contact Concierge', 'contact')}
               {navItem('Admin Operations', 'admin')}
             </div>
           </div>

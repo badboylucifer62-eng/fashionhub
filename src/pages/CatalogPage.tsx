@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { DEPARTMENT_CATEGORIES } from '../data/catalog';
+import { KIDS_AGE_GROUPS, MEN_TAXONOMY, SEASONAL_COLLECTIONS, WOMEN_TAXONOMY } from '../data/taxonomy';
 import { useStore } from '../context/StoreContext';
-import type { Department } from '../types/store';
+import type { Department, KidsAgeGroup } from '../types/store';
 
 interface CatalogPageProps {
   mode: 'men' | 'women' | 'kids' | 'new-arrivals' | 'collections' | 'offers';
@@ -11,35 +12,57 @@ interface CatalogPageProps {
 
 type SortKey = 'popular' | 'newest' | 'price-asc' | 'price-desc';
 
+const PAGE_STEP = 24;
+
 const COLOR_FAMILIES = [
   { label: 'Black & Charcoal', keys: ['black', 'noir', 'onyx', 'charcoal', 'anthracite', 'graphite'] },
   { label: 'Ivory & Ecru', keys: ['ivory', 'white', 'chalk', 'ecru', 'alabaster', 'bone', 'oatmeal'] },
   { label: 'Navy & Indigo', keys: ['navy', 'indigo', 'midnight', 'blue', 'sky', 'chambray', 'stone'] },
   { label: 'Emerald & Sage', keys: ['emerald', 'forest', 'pine', 'sage', 'olive'] },
-  { label: 'Tan & Espresso', keys: ['camel', 'tan', 'espresso', 'cognac', 'tortoise', 'sand', 'taupe'] },
-  { label: 'Rosewood & Crimson', keys: ['rosewood', 'crimson', 'cedar'] },
+  { label: 'Tan & Espresso', keys: ['camel', 'tan', 'espresso', 'cognac', 'tortoise', 'sand', 'taupe', 'beige'] },
+  { label: 'Rosewood & Crimson', keys: ['rose', 'crimson', 'cedar', 'burgundy', 'blush', 'pink', 'red', 'coral'] },
 ];
 
 export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
-  const { products, searchQuery, setSearchQuery } = useStore();
+  const {
+    products,
+    customCategories,
+    searchQuery,
+    setSearchQuery,
+    catalogPreset,
+    clearCatalogPreset,
+  } = useStore();
 
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedSubcategory, setSelectedSubcategory] = useState<string>('All');
+  const [selectedAgeGroup, setSelectedAgeGroup] = useState<KidsAgeGroup | 'all'>('all');
+  const [selectedSeason, setSelectedSeason] = useState<string>('All Seasons');
   const [selectedBrand, setSelectedBrand] = useState<string>('All');
   const [selectedSize, setSelectedSize] = useState<string>('All');
   const [selectedColorFamily, setSelectedColorFamily] = useState<string>('All');
   const [selectedCollection, setSelectedCollection] = useState<string>('All');
   const [minRating, setMinRating] = useState<number>(0);
-  const [maxPrice, setMaxPrice] = useState<number>(15000);
+  const [maxPrice, setMaxPrice] = useState<number>(25000);
   const [sortBy, setSortBy] = useState<SortKey>(mode === 'new-arrivals' ? 'newest' : 'popular');
+  const [visibleCount, setVisibleCount] = useState<number>(PAGE_STEP);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
-  // Reset department-specific category filter when route changes
+  // Sync department / route changes + apply any Mega Menu or Spotlight preset cleanly
   useEffect(() => {
-    setSelectedCategory('All');
+    setSelectedCategory(catalogPreset?.category || 'All');
+    setSelectedSubcategory(catalogPreset?.subcategory || 'All');
+    setSelectedAgeGroup(catalogPreset?.ageGroup || 'all');
+    setSelectedSeason(catalogPreset?.season || 'All Seasons');
     setSelectedSize('All');
     setSelectedCollection('All');
+    setSelectedBrand('All');
+    setSelectedColorFamily('All');
+    setVisibleCount(PAGE_STEP);
     setSortBy(mode === 'new-arrivals' ? 'newest' : 'popular');
-  }, [mode]);
+    if (catalogPreset) {
+      clearCatalogPreset();
+    }
+  }, [mode, catalogPreset]);
 
   const baseProducts = useMemo(() => {
     if (mode === 'men' || mode === 'women' || mode === 'kids') {
@@ -56,11 +79,30 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
 
   const categories = useMemo(() => {
     if (mode === 'men' || mode === 'women' || mode === 'kids') {
-      return ['All', ...DEPARTMENT_CATEGORIES[mode as Department]];
+      const defaults = DEPARTMENT_CATEGORIES[mode as Department];
+      const extras = customCategories
+        .filter((c) => c.department === mode)
+        .map((c) => c.name);
+      return ['All', ...Array.from(new Set([...defaults, ...extras]))];
     }
     const set = new Set<string>(baseProducts.map((p) => p.category));
     return ['All', ...Array.from(set)];
-  }, [mode, baseProducts]);
+  }, [mode, baseProducts, customCategories]);
+
+  const subcategories = useMemo(() => {
+    if (selectedCategory === 'All') return [];
+    const fromTax =
+      mode === 'men'
+        ? MEN_TAXONOMY.find((t) => t.category === selectedCategory)?.subcategories || []
+        : mode === 'women'
+        ? WOMEN_TAXONOMY.find((t) => t.category === selectedCategory)?.subcategories || []
+        : [];
+    const fromProducts = baseProducts
+      .filter((p) => p.category === selectedCategory && p.subcategory)
+      .map((p) => p.subcategory as string);
+    const merged = Array.from(new Set([...fromTax, ...fromProducts]));
+    return merged.length > 0 ? ['All', ...merged] : [];
+  }, [mode, selectedCategory, baseProducts]);
 
   const brands = useMemo(() => {
     return ['All', ...Array.from(new Set(baseProducts.map((p) => p.brand)))];
@@ -88,11 +130,20 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
           p.name.toLowerCase().includes(q) ||
           p.description.toLowerCase().includes(q) ||
           p.category.toLowerCase().includes(q) ||
+          (p.subcategory || '').toLowerCase().includes(q) ||
           p.brand.toLowerCase().includes(q) ||
           p.department.toLowerCase().includes(q);
         if (!matchesQuery) return false;
       }
       if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
+      if (selectedSubcategory !== 'All' && p.subcategory !== selectedSubcategory) return false;
+      if (selectedAgeGroup !== 'all' && p.ageGroup !== selectedAgeGroup) return false;
+      if (selectedSeason !== 'All Seasons') {
+        const matchesSeason =
+          (p.seasonalCollections && p.seasonalCollections.includes(selectedSeason)) ||
+          (p.seasonalEdit || '').toLowerCase().includes(selectedSeason.toLowerCase());
+        if (!matchesSeason) return false;
+      }
       if (selectedBrand !== 'All' && p.brand !== selectedBrand) return false;
       if (selectedSize !== 'All' && !p.sizes.includes(selectedSize)) return false;
       if (selectedCollection !== 'All' && p.collectionName !== selectedCollection) return false;
@@ -120,6 +171,9 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
     baseProducts,
     searchQuery,
     selectedCategory,
+    selectedSubcategory,
+    selectedAgeGroup,
+    selectedSeason,
     selectedBrand,
     selectedSize,
     selectedColorFamily,
@@ -129,42 +183,51 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
     sortBy,
   ]);
 
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice(0, visibleCount),
+    [filteredProducts, visibleCount]
+  );
+
   const clearAllFilters = () => {
     setSearchQuery('');
     setSelectedCategory('All');
+    setSelectedSubcategory('All');
+    setSelectedAgeGroup('all');
+    setSelectedSeason('All Seasons');
     setSelectedBrand('All');
     setSelectedSize('All');
     setSelectedColorFamily('All');
     setSelectedCollection('All');
     setMinRating(0);
-    setMaxPrice(15000);
+    setMaxPrice(25000);
+    setVisibleCount(PAGE_STEP);
   };
 
   const pageMeta: Record<CatalogPageProps['mode'], { kicker: string; title: string; copy: string }> = {
     men: {
-      kicker: 'Menswear Department',
+      kicker: 'Menswear Department · 9 Signature Categories',
       title: 'Men’s Collection',
-      copy: 'Tailored blazers, Supima cotton essentials, Japanese selvedge denim, and hand-stitched footwear.',
+      copy: 'Tailored blazers, Supima cotton essentials, Japanese selvedge denim, festive kurtas, activewear, footwear, and accessories.',
     },
     women: {
-      kicker: 'Womenswear Department',
+      kicker: 'Womenswear Department · 20 Signature Categories',
       title: 'Women’s Collection',
-      copy: 'Mulberry silk midi dresses, handloom Chanderi sarees, organic cotton kurtis, and sculpted leather accessories.',
+      copy: 'Western, maxi, mini & midi dresses, handloom Chanderi sarees, bridal lehengas, kurtis, blazers, footwear, handbags, and 22K vermeil jewellery.',
     },
     kids: {
-      kicker: 'Junior Atelier',
+      kicker: 'Junior Atelier · Ages 0–18 Years',
       title: 'Kids’ Collection',
-      copy: 'GOTS-certified organic cotton knits, soft chambray pinafores, court sneakers, and durable canvas daypacks.',
+      copy: 'Structured collections for Baby Boys & Baby Girls (0–2Y), Boys & Girls (2–12Y), and Teen Boys & Teen Girls (13–18Y).',
     },
     'new-arrivals': {
-      kicker: 'Just Landed',
+      kicker: 'Just Landed · Daily Drops',
       title: 'New Arrivals',
-      copy: 'The latest studio releases across our Autumn/Winter tailoring and Festive capsules.',
+      copy: 'The latest studio releases across our Autumn/Winter tailoring, Summer Resort Linen, and Wedding capsules.',
     },
     collections: {
       kicker: 'Complete Archive',
       title: 'Curated Collections',
-      copy: 'Explore all signature lines—Atelier Linen, Urban Tailoring, Heritage Festive, and Footwear & Leather.',
+      copy: 'Browse all seasonal and signature collections—Summer, Winter, Wedding, Festival, Party Wear, and Luxury.',
     },
     offers: {
       kicker: 'Seasonal Privilege',
@@ -177,16 +240,71 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
 
   const filterPanel = (
     <div className="space-y-6">
-      <div>
+      {mode === 'kids' && (
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-900 mb-2.5">
+            Kids Age Group
+          </label>
+          <div className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedAgeGroup('all')}
+              className={`text-left text-sm py-1 cursor-pointer ${
+                selectedAgeGroup === 'all'
+                  ? 'font-semibold text-neutral-950 underline underline-offset-4'
+                  : 'text-neutral-600 hover:text-neutral-950'
+              }`}
+            >
+              All Age Groups (0–18Y)
+            </button>
+            {KIDS_AGE_GROUPS.map((ag) => (
+              <button
+                key={ag.id}
+                type="button"
+                onClick={() => setSelectedAgeGroup(ag.id)}
+                className={`text-left text-sm py-1 cursor-pointer ${
+                  selectedAgeGroup === ag.id
+                    ? 'font-semibold text-neutral-950 underline underline-offset-4'
+                    : 'text-neutral-600 hover:text-neutral-950'
+                }`}
+              >
+                {ag.label} <span className="text-xs text-neutral-400">({ag.ageRange})</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className={mode === 'kids' ? 'pt-5 border-t border-neutral-200' : ''}>
+        <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-900 mb-2.5">
+          Seasonal Collection
+        </label>
+        <select
+          value={selectedSeason}
+          onChange={(e) => setSelectedSeason(e.target.value)}
+          className="w-full px-3 py-2 border border-neutral-300 bg-white text-sm text-neutral-900 focus:outline-none focus:border-neutral-950"
+        >
+          {SEASONAL_COLLECTIONS.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="pt-5 border-t border-neutral-200">
         <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-900 mb-2.5">
           Category
         </label>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto pr-1">
           {categories.map((cat) => (
             <button
               key={cat}
               type="button"
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => {
+                setSelectedCategory(cat);
+                setSelectedSubcategory('All');
+              }}
               className={`text-left text-sm py-1 transition-colors cursor-pointer ${
                 selectedCategory === cat
                   ? 'font-semibold text-neutral-950 underline underline-offset-4'
@@ -202,7 +320,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
       {collections.length > 2 && (
         <div className="pt-5 border-t border-neutral-200">
           <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-900 mb-2.5">
-            Collection
+            Atelier Capsule
           </label>
           <select
             value={selectedCollection}
@@ -229,16 +347,16 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
         </div>
         <input
           type="range"
-          min={1500}
-          max={15000}
+          min={1000}
+          max={25000}
           step={500}
           value={maxPrice}
           onChange={(e) => setMaxPrice(Number(e.target.value))}
           className="w-full accent-neutral-900 cursor-pointer"
         />
         <div className="flex justify-between text-[11px] text-neutral-500 mt-1 tabular-nums">
-          <span>₹1,500</span>
-          <span>₹15,000</span>
+          <span>₹1,000</span>
+          <span>₹25,000</span>
         </div>
       </div>
 
@@ -246,7 +364,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
         <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-900 mb-2.5">
           Size
         </label>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
           {sizes.map((sz) => (
             <button
               key={sz}
@@ -355,7 +473,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
       {/* Department Header */}
       <div className="border-b border-neutral-200 bg-[#FAF9F7]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 lg:py-12">
-          <p className="text-xs tracking-[0.18em] uppercase text-neutral-500 mb-2">
+          <p className="text-xs tracking-[0.18em] uppercase text-[#8A6C3A] font-semibold mb-2">
             {meta.kicker}
           </p>
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
@@ -402,13 +520,48 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
             </div>
           </div>
 
+          {/* Horizontal Kids Age Group Strip (when in Kids mode) */}
+          {mode === 'kids' && (
+            <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-1">
+              <button
+                type="button"
+                onClick={() => setSelectedAgeGroup('all')}
+                className={`px-3.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                  selectedAgeGroup === 'all'
+                    ? 'bg-[#C6A76E] text-[#0F0F10] border-[#C6A76E] font-semibold'
+                    : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900'
+                }`}
+              >
+                All Kids (0–18Y)
+              </button>
+              {KIDS_AGE_GROUPS.map((ag) => (
+                <button
+                  key={ag.id}
+                  type="button"
+                  onClick={() => setSelectedAgeGroup(ag.id)}
+                  className={`px-3.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                    selectedAgeGroup === ag.id
+                      ? 'bg-[#C6A76E] text-[#0F0F10] border-[#C6A76E] font-semibold'
+                      : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900'
+                  }`}
+                >
+                  {ag.label} ({ag.ageRange})
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Horizontal Category Strip */}
-          <div className="mt-6 flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-1">
             {categories.map((cat) => (
               <button
                 key={cat}
                 type="button"
-                onClick={() => setSelectedCategory(cat)}
+                onClick={() => {
+                  setSelectedCategory(cat);
+                  setSelectedSubcategory('All');
+                  setVisibleCount(PAGE_STEP);
+                }}
                 className={`px-3.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                   selectedCategory === cat
                     ? 'bg-[#111111] text-white border-[#111111]'
@@ -419,6 +572,29 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
               </button>
             ))}
           </div>
+
+          {/* Subcategory Refinement Strip */}
+          {subcategories.length > 0 && (
+            <div className="mt-2.5 flex items-center gap-2 overflow-x-auto pb-1">
+              <span className="text-[11px] uppercase tracking-wider text-neutral-500 font-semibold shrink-0 pr-1">
+                Styles:
+              </span>
+              {subcategories.map((sub) => (
+                <button
+                  key={sub}
+                  type="button"
+                  onClick={() => setSelectedSubcategory(sub)}
+                  className={`px-3 py-1 text-[11px] font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                    selectedSubcategory === sub
+                      ? 'bg-[#0F0F10] text-[#C6A76E] border-[#0F0F10]'
+                      : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-600'
+                  }`}
+                >
+                  {sub}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -434,15 +610,26 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between mb-6 text-xs text-neutral-500">
               <p className="tabular-nums">
-                Showing <span className="font-semibold text-neutral-900">{filteredProducts.length}</span>{' '}
+                Showing{' '}
+                <span className="font-semibold text-neutral-900">
+                  {Math.min(visibleProducts.length, filteredProducts.length)}
+                </span>{' '}
+                of{' '}
+                <span className="font-semibold text-neutral-900">
+                  {filteredProducts.length}
+                </span>{' '}
                 {filteredProducts.length === 1 ? 'item' : 'items'}
+                {selectedSeason !== 'All Seasons' ? ` · ${selectedSeason}` : ''}
               </p>
               {(selectedCategory !== 'All' ||
+                selectedSubcategory !== 'All' ||
+                selectedAgeGroup !== 'all' ||
+                selectedSeason !== 'All Seasons' ||
                 selectedBrand !== 'All' ||
                 selectedSize !== 'All' ||
                 selectedColorFamily !== 'All' ||
                 minRating > 0 ||
-                maxPrice < 15000 ||
+                maxPrice < 25000 ||
                 searchQuery) && (
                 <button
                   type="button"
@@ -460,7 +647,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
                   No matching pieces found
                 </p>
                 <p className="text-sm text-neutral-600 mb-6">
-                  Try widening your price range, clearing the size filter, or browsing all categories.
+                  Try widening your price range, clearing the subcategory or size filter, or browsing all collections.
                 </p>
                 <button
                   type="button"
@@ -471,11 +658,25 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ mode }) => {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-6 gap-y-10">
-                {filteredProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} />
-                ))}
-              </div>
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-6 gap-y-10">
+                  {visibleProducts.map((product) => (
+                    <ProductCard key={product.id} product={product} />
+                  ))}
+                </div>
+
+                {visibleProducts.length < filteredProducts.length && (
+                  <div className="mt-12 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount((c) => c + PAGE_STEP)}
+                      className="px-8 py-3.5 border border-[#0F0F10] text-neutral-950 hover:bg-[#0F0F10] hover:text-[#C6A76E] text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+                    >
+                      Show More Pieces ({filteredProducts.length - visibleProducts.length} Remaining)
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </div>

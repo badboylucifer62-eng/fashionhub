@@ -15,7 +15,6 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
-import { PRODUCTS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 
 type AuthMode = 'login' | 'register' | 'phone' | 'reset';
@@ -23,6 +22,7 @@ type AccountTab = 'profile' | 'addresses' | 'orders' | 'wishlist';
 
 export const AccountPage: React.FC = () => {
   const {
+    products,
     user,
     authReady,
     isVerifiedUser,
@@ -404,7 +404,7 @@ export const AccountPage: React.FC = () => {
     );
   }
 
-  const savedWishlistProducts = PRODUCTS.filter((p) => wishlist.includes(p.id));
+  const savedWishlistProducts = products.filter((p) => wishlist.includes(p.id));
 
   // Signed-in Dashboard
   return (
@@ -795,6 +795,30 @@ export const AccountPage: React.FC = () => {
                         </div>
                       ))}
                     </div>
+
+                    {order.status !== 'cancelled' && (
+                      <div className="py-3 border-t border-neutral-100">
+                        <div className="grid grid-cols-4 gap-2 text-[11px]">
+                          {(['confirmed', 'processing', 'shipped', 'delivered'] as const).map((step, sIdx) => {
+                            const stageRank: Record<string, number> = {
+                              confirmed: 0,
+                              processing: 1,
+                              shipped: 2,
+                              delivered: 3,
+                            };
+                            const reached = (stageRank[order.status] ?? 0) >= sIdx;
+                            return (
+                              <div key={step} className="flex flex-col gap-1">
+                                <div className={`h-1 ${reached ? 'bg-[#8A6C3A]' : 'bg-neutral-200'}`} />
+                                <span className={`capitalize ${reached ? 'font-semibold text-neutral-950' : 'text-neutral-400'}`}>
+                                  {step}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="pt-3 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-4 text-xs text-neutral-500">
                       <span>

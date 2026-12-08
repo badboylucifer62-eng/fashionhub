@@ -181,6 +181,100 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidCatalogProduct(data, productId) {
+      return data.keys().hasAll([
+          'id', 'sku', 'name', 'department', 'category', 'brand', 'description',
+          'originalPrice', 'price', 'sizes', 'colors', 'stock', 'silhouette',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sku', 'name', 'department', 'category', 'subcategory', 'ageGroup',
+          'brand', 'description', 'fabric', 'fit', 'careInstructions',
+          'originalPrice', 'price', 'sizes', 'colors', 'stock', 'rating',
+          'reviewCount', 'silhouette', 'pattern', 'lookbookImage', 'galleryImages',
+          'model3dUrl', 'isNewArrival', 'isTrending', 'isBestSeller',
+          'collectionName', 'seasonalEdit', 'offerTag', 'matchingProductIds',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == productId &&
+        isValidString(data.sku, 2, 40) &&
+        isValidString(data.name, 2, 140) &&
+        data.department in ['men', 'women', 'kids'] &&
+        isValidString(data.category, 2, 60) &&
+        (!('subcategory' in data) || isValidString(data.subcategory, 0, 60)) &&
+        (!('ageGroup' in data) || isValidString(data.ageGroup, 0, 32)) &&
+        isValidString(data.brand, 2, 60) &&
+        isValidString(data.description, 10, 1200) &&
+        (!('fabric' in data) || isValidString(data.fabric, 0, 120)) &&
+        (!('fit' in data) || isValidString(data.fit, 0, 80)) &&
+        (!('careInstructions' in data) || isValidString(data.careInstructions, 0, 200)) &&
+        data.originalPrice is number && data.originalPrice > 0 &&
+        data.price is number && data.price > 0 &&
+        data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 16 &&
+        data.colors is list && data.colors.size() >= 1 && data.colors.size() <= 10 &&
+        data.stock is int && data.stock >= 0 && data.stock <= 100000 &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('reviewCount' in data) || (data.reviewCount is int && data.reviewCount >= 0)) &&
+        isValidString(data.silhouette, 2, 40) &&
+        (!('pattern' in data) || isValidString(data.pattern, 0, 40)) &&
+        (!('lookbookImage' in data) || isValidString(data.lookbookImage, 0, 500)) &&
+        (!('galleryImages' in data) || (data.galleryImages is list && data.galleryImages.size() <= 8)) &&
+        (!('model3dUrl' in data) || isValidString(data.model3dUrl, 0, 500)) &&
+        (!('isNewArrival' in data) || data.isNewArrival is bool) &&
+        (!('isTrending' in data) || data.isTrending is bool) &&
+        (!('isBestSeller' in data) || data.isBestSeller is bool) &&
+        (!('collectionName' in data) || isValidString(data.collectionName, 0, 80)) &&
+        (!('seasonalEdit' in data) || isValidString(data.seasonalEdit, 0, 80)) &&
+        (!('offerTag' in data) || isValidString(data.offerTag, 0, 40)) &&
+        (!('matchingProductIds' in data) || (data.matchingProductIds is list && data.matchingProductIds.size() <= 16)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogCategory(data, categoryId) {
+      return data.keys().hasAll(['id', 'department', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'department', 'name', 'subcategories', 'ageGroup', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == categoryId &&
+        data.department in ['men', 'women', 'kids'] &&
+        isValidString(data.name, 2, 60) &&
+        (!('subcategories' in data) || (data.subcategories is list && data.subcategories.size() <= 20)) &&
+        (!('ageGroup' in data) || isValidString(data.ageGroup, 0, 32)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['code', 'description', 'type', 'value', 'minSubtotal', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'description', 'type', 'value', 'minSubtotal', 'maxDiscount', 'active', 'createdAt', 'updatedAt']) &&
+        isValidString(data.code, 3, 32) &&
+        isValidString(data.description, 4, 200) &&
+        data.type in ['percent', 'flat'] &&
+        data.value is number && data.value > 0 && data.value <= 100000 &&
+        data.minSubtotal is number && data.minSubtotal >= 0 &&
+        (!('maxDiscount' in data) || (data.maxDiscount is number && data.maxDiscount >= 0)) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFashionCollection(data, collectionId) {
+      return data.keys().hasAll(['id', 'title', 'season', 'subtitle', 'department', 'isDailyUpdate', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'season', 'subtitle', 'department', 'highlightTag', 'featuredProductIds', 'isDailyUpdate', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == collectionId &&
+        isValidString(data.title, 2, 100) &&
+        isValidString(data.season, 2, 50) &&
+        isValidString(data.subtitle, 2, 240) &&
+        data.department in ['all', 'men', 'women', 'kids'] &&
+        (!('highlightTag' in data) || isValidString(data.highlightTag, 0, 40)) &&
+        (!('featuredProductIds' in data) || (data.featuredProductIds is list && data.featuredProductIds.size() <= 24)) &&
+        data.isDailyUpdate is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // Connection test document
     match /test/connection {
       allow get: if true;
@@ -190,6 +284,77 @@ service cloud.firestore {
     match /admins/{adminId} {
       allow get: if isSignedIn() && request.auth.uid == adminId;
       allow list, create, update, delete: if false;
+    }
+
+    // Dynamic Catalog Products (publicly readable storefront catalog; admin-only writes)
+    match /catalog_products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(productId) &&
+        isValidCatalogProduct(incoming(), productId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(productId) &&
+        isValidCatalogProduct(incoming(), productId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Dynamic Storefront Categories (publicly readable; admin-only writes)
+    match /catalog_categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(categoryId) &&
+        isValidCatalogCategory(incoming(), categoryId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(categoryId) &&
+        isValidCatalogCategory(incoming(), categoryId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // Dynamic Promotional Coupons (publicly readable at checkout; admin-only writes)
+    match /catalog_coupons/{couponId} {
+      allow get: if isValidId(couponId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(couponId) &&
+        isValidCoupon(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(couponId) &&
+        isValidCoupon(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(couponId);
+    }
+
+    // Dynamic Seasonal Collections & Daily Fashion Updates (publicly readable; admin-only writes)
+    match /catalog_collections/{collectionId} {
+      allow get: if isValidId(collectionId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(collectionId) &&
+        isValidFashionCollection(incoming(), collectionId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(collectionId) &&
+        isValidFashionCollection(incoming(), collectionId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(collectionId);
     }
 
     // Private User Profiles (PII isolated to owner or admin; never listable publicly)

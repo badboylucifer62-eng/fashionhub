@@ -7,8 +7,9 @@
 4. Orders in terminal states (`delivered`, `cancelled`) cannot be mutated by non-admin users. Non-admin owners may only transition an order from `confirmed` or `processing` to `cancelled`.
 5. `Review` documents at `/reviews/{reviewId}` are publicly readable for storefront product pages, but only verified authenticated users can create/update/delete reviews matching their own `request.auth.uid`.
 6. `newsletter` and `inquiries` collections permit controlled creation for storefront lead capture while blocking all non-admin `get` and `list` operations to prevent PII exposure.
+7. `catalog_products`, `catalog_categories`, `catalog_coupons`, and `catalog_collections` permit public storefront `get`/`list` reads while restricting all `create`, `update`, and `delete` operations strictly to verified administrators (`isAdmin()`) with bounded field validation and server-timestamp enforcement.
 
-## 2. Adversarial Payloads (Dirty Dozen)
+## 2. Adversarial Payloads (Dirty Dozen + Catalog Tampering)
 1. **Identity Spoofing on Order**: Unauthenticated or mismatched `userId` (`userId: "victim_uid"`) creating an order in `/orders/{orderId}`.
 2. **Shadow Field Injection on Profile**: Creating `/users/{uid}` with an unauthorized `isAdmin: true` or `role: "admin"` field.
 3. **Unverified Admin Email Spoof**: Accessing admin paths with `token.email == "badboylucifer62@gmail.com"` when `token.email_verified == false`.
@@ -21,3 +22,5 @@
 10. **Cross-Owner Review Tampering**: Updating or deleting another user's review in `/reviews/{reviewId}`.
 11. **Newsletter PII Scraping**: Running `list` or `get` on `/newsletter` or `/inquiries` as a regular customer.
 12. **Cart Quantity Overflow**: Writing `quantity: 99999` or negative quantity `-5` into `/users/{uid}/cart/{itemId}`.
+13. **Unauthorized Catalog Price / Coupon Mutation**: Signed-in non-admin customer attempting to write to `/catalog_products/{id}` or `/catalog_coupons/{id}`.
+

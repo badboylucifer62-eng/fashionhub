@@ -1,23 +1,76 @@
 export type Department = 'men' | 'women' | 'kids';
 
+export type KidsAgeGroup =
+  | 'baby-boys'
+  | 'baby-girls'
+  | 'boys'
+  | 'girls'
+  | 'teen-boys'
+  | 'teen-girls';
+
+export type GarmentPattern =
+  | 'solid'
+  | 'striped'
+  | 'checked'
+  | 'plaid'
+  | 'floral'
+  | 'zari'
+  | 'graphic'
+  | 'quilted'
+  | 'herringbone'
+  | 'ribbed'
+  | 'denim-wash'
+  | 'polka'
+  | 'colorblock';
+
 export type GarmentSilhouette =
   | 'tee'
+  | 'polo'
+  | 'oversized-tee'
   | 'shirt'
   | 'jeans'
   | 'trousers'
+  | 'chinos'
+  | 'cargo'
+  | 'joggers'
   | 'jacket'
+  | 'blazer'
+  | 'hoodie'
+  | 'sweater'
+  | 'kurta'
+  | 'sherwani'
+  | 'nehru-jacket'
+  | 'activewear'
   | 'shoes'
+  | 'loafers'
+  | 'sandals'
   | 'watch'
-  | 'bag'
+  | 'belt'
+  | 'wallet'
   | 'sunglasses'
+  | 'cap'
+  | 'bag'
   | 'dress'
+  | 'maxi-dress'
+  | 'mini-dress'
+  | 'midi-dress'
   | 'top'
+  | 'blouse'
   | 'saree'
   | 'kurti'
+  | 'lehenga'
+  | 'anarkali'
+  | 'skirt'
+  | 'nightwear'
   | 'heels'
+  | 'jewellery'
   | 'kids-boys'
   | 'kids-girls'
-  | 'kids-shoes';
+  | 'kids-shoes'
+  | 'baby-romper'
+  | 'frock'
+  | 'shorts'
+  | 'school-uniform';
 
 export type PageRoute =
   | 'home'
@@ -27,6 +80,9 @@ export type PageRoute =
   | 'new-arrivals'
   | 'collections'
   | 'offers'
+  | 'matching'
+  | 'ai-studio'
+  | 'compare'
   | 'showroom'
   | 'about'
   | 'contact'
@@ -61,6 +117,8 @@ export interface Product {
   name: string;
   department: Department;
   category: string;
+  subcategory?: string;
+  ageGroup?: KidsAgeGroup;
   brand: string;
   description: string;
   fabric: string;
@@ -74,17 +132,25 @@ export interface Product {
   rating: number;
   reviewCount: number;
   silhouette: GarmentSilhouette;
+  pattern?: GarmentPattern;
+  backdropTint?: string;
   lookbookImage: string;
+  galleryImages?: string[];
   model3dUrl?: string;
   isNewArrival?: boolean;
   isTrending?: boolean;
   isBestSeller?: boolean;
   collectionName?: string;
   seasonalEdit?: string;
+  seasonalCollections?: string[];
   offerTag?: string;
+  matchingProductIds?: string[];
+  relatedProductIds?: string[];
+  dailyUpdateNote?: string;
   popularityScore: number;
   createdAtOrder: number;
   seedReviews: ProductReview[];
+  isCustomDb?: boolean;
 }
 
 export interface CartItem {
@@ -155,12 +221,62 @@ export interface OrderRecord {
 }
 
 export interface CouponDefinition {
+  id?: string;
   code: string;
   description: string;
   type: 'percent' | 'flat';
   value: number;
   minSubtotal: number;
   maxDiscount?: number;
+  active?: boolean;
+}
+
+export interface CatalogCategoryRecord {
+  id: string;
+  department: Department;
+  name: string;
+  subcategories?: string[];
+  ageGroup?: KidsAgeGroup;
+}
+
+export interface FashionCollectionRecord {
+  id: string;
+  title: string;
+  season: string;
+  subtitle: string;
+  department: 'all' | Department;
+  highlightTag?: string;
+  featuredProductIds?: string[];
+  isDailyUpdate: boolean;
+  createdAtLabel?: string;
+}
+
+export interface CustomerAccountSummary {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone?: string;
+  createdAtLabel?: string;
+}
+
+export interface MatchingCuratedSet {
+  id: string;
+  type:
+    | 'shirts-trousers'
+    | 'tops-skirts'
+    | 'complete-sets'
+    | 'couple'
+    | 'mother-daughter'
+    | 'father-son'
+    | 'family'
+    | 'shoes-bags'
+    | 'jewellery';
+  title: string;
+  subtitle: string;
+  stylingNote: string;
+  occasion: string;
+  productIds: string[];
+  bundleDiscountPct: number;
 }
 
 export interface NewsletterRecord {

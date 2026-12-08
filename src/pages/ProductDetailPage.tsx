@@ -4,7 +4,9 @@ import {
   Box,
   Check,
   Compass,
+  GitCompare,
   Heart,
+  Layers,
   Minus,
   Plus,
   ShieldCheck,
@@ -18,6 +20,7 @@ import { motion } from 'motion/react';
 import { GarmentVisual } from '../components/GarmentVisual';
 import { Product3DViewer } from '../components/Product3DViewer';
 import { ProductCard } from '../components/ProductCard';
+import { KIDS_AGE_GROUPS } from '../data/taxonomy';
 import { useStore } from '../context/StoreContext';
 
 export const ProductDetailPage: React.FC = () => {
@@ -28,6 +31,8 @@ export const ProductDetailPage: React.FC = () => {
     addToCart,
     toggleWishlist,
     isWishlisted,
+    compareIds,
+    toggleCompare,
     reviewsByProduct,
     submitReview,
     user,
@@ -44,14 +49,12 @@ export const ProductDetailPage: React.FC = () => {
   );
   const [selectedColorIdx, setSelectedColorIdx] = useState<number>(0);
   const [quantity, setQuantity] = useState<number>(1);
-  // 0 = 360° Interactive 3D Studio; 1 = Studio Front; 2 = Tailoring Detail; 3 = Textile Weave; 4 = Editorial Lookbook
+  // 0 = 360° Interactive 3D Studio; 1 = Studio Front; 2 = Tailoring Detail; 3 = Textile Weave; 4 = Editorial Lookbook; 5+ = Extra Uploaded Gallery URLs
   const [activeGalleryIdx, setActiveGalleryIdx] = useState<number>(0);
 
-  // Zoom state for 2D photography & illustrations
   const [zoomActive, setZoomActive] = useState<boolean>(false);
   const [zoomOrigin, setZoomOrigin] = useState<{ x: number; y: number }>({ x: 50, y: 50 });
 
-  // Review composer state
   const [reviewRating, setReviewRating] = useState<number>(5);
   const [reviewTitle, setReviewTitle] = useState('');
   const [reviewComment, setReviewComment] = useState('');
@@ -68,23 +71,73 @@ export const ProductDetailPage: React.FC = () => {
 
   const activeColor = product.colors[selectedColorIdx] || product.colors[0];
   const wishlisted = isWishlisted(product.id);
+  const compared = compareIds.includes(product.id);
   const discountPct = Math.round(
     ((product.originalPrice - product.price) / product.originalPrice) * 100
   );
 
+  const ageGroupLabel = useMemo(() => {
+    if (!product.ageGroup) return null;
+    const found = KIDS_AGE_GROUPS.find((ag) => ag.id === product.ageGroup);
+    return found ? `${found.label} (${found.ageRange})` : product.ageGroup;
+  }, [product.ageGroup]);
+
   const reviews = reviewsByProduct[product.id] || [];
+
+  const matchingProducts = useMemo(() => {
+    const ids = product.matchingProductIds || [];
+    const matched = ids
+      .map((id) => products.find((p) => p.id === id))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p && p.id !== product.id));
+    if (matched.length > 0) return matched.slice(0, 4);
+    return products
+      .filter((p) => p.id !== product.id && p.department === product.department && p.category !== product.category)
+      .slice(0, 4);
+  }, [products, product]);
+
   const relatedProducts = useMemo(() => {
+    const matchSet = new Set(matchingProducts.map((m) => m.id));
+    const explicitlyRelated = (product.relatedProductIds || [])
+      .map((id) => products.find((p) => p.id === id))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p && p.id !== product.id && !matchSet.has(p.id)));
+    if (explicitlyRelated.length >= 4) return explicitlyRelated.slice(0, 4);
+
     return products
       .filter(
         (p) =>
           p.id !== product.id &&
+          !matchSet.has(p.id) &&
           (p.department === product.department || p.collectionName === product.collectionName)
       )
       .slice(0, 4);
-  }, [products, product]);
+  }, [products, product, matchingProducts]);
+
+  const extraImages = useMemo(
+    () => (product.galleryImages || []).filter((url) => url.trim().length > 0),
+    [product.galleryImages]
+  );
+
+  const galleryItems = useMemo(() => {
+    const base = [
+      { key: '3d', label: '360° 3D Studio', type: '3d' as const },
+      { key: 'front', label: 'Studio Front', type: 'front' as const },
+      { key: 'detail', label: 'Tailoring Detail', type: 'detail' as const },
+      { key: 'fabric', label: 'Textile Weave', type: 'fabric' as const },
+      { key: 'lookbook', label: 'Editorial Lookbook', type: 'lookbook' as const },
+    ];
+    const extras = extraImages.map((url, i) => ({
+      key: `extra_${i}`,
+      label: `Studio Angle ${i + 1}`,
+      type: 'extra' as const,
+      url,
+    }));
+    return [...base, ...extras];
+  }, [extraImages]);
+
+  const activeItem = galleryItems[activeGalleryIdx] || galleryItems[0];
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!zoomActive || activeGalleryIdx === 0) return;
+    if (!zoomActive || activeItem.type === '3d') return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
     const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
@@ -116,20 +169,12 @@ export const ProductDetailPage: React.FC = () => {
     }
   };
 
-  const galleryLabels = [
-    '360° 3D Studio',
-    'Studio Front',
-    'Tailoring Detail',
-    'Textile Weave',
-    'Editorial Lookbook',
-  ];
-
   return (
     <div className="bg-white">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-12">
         {/* Breadcrumb Navigation */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-          <div className="flex items-center gap-2 text-xs text-neutral-500">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
             <button
               type="button"
               onClick={() => navigate(product.department)}
@@ -139,7 +184,24 @@ export const ProductDetailPage: React.FC = () => {
               <span className="capitalize">{product.department}</span>
             </button>
             <span>/</span>
-            <span>{product.category}</span>
+            <button
+              type="button"
+              onClick={() =>
+                navigate(product.department, null, {
+                  category: product.category,
+                  ageGroup: product.ageGroup,
+                })
+              }
+              className="hover:text-neutral-950 cursor-pointer"
+            >
+              {product.category}
+            </button>
+            {product.subcategory && (
+              <>
+                <span>/</span>
+                <span>{product.subcategory}</span>
+              </>
+            )}
             <span>/</span>
             <span className="text-neutral-900 font-medium truncate">{product.name}</span>
           </div>
@@ -158,34 +220,40 @@ export const ProductDetailPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
           {/* Left: Interactive 3D & Zoomable Gallery */}
           <div className="lg:col-span-7 flex flex-col-reverse sm:flex-row gap-4">
-            {/* Thumbnails */}
             <div className="flex sm:flex-col gap-3 overflow-x-auto sm:w-20 shrink-0">
-              {galleryLabels.map((label, idx) => (
+              {galleryItems.map((item, idx) => (
                 <button
-                  key={label}
+                  key={item.key}
                   type="button"
                   onClick={() => {
                     setActiveGalleryIdx(idx);
                     setZoomActive(false);
                   }}
-                  aria-label={`View ${label}`}
+                  aria-label={`View ${item.label}`}
                   className={`relative aspect-[4/5] w-16 sm:w-20 shrink-0 border overflow-hidden cursor-pointer transition-colors ${
                     activeGalleryIdx === idx
                       ? 'border-[#C6A76E] ring-1 ring-[#C6A76E]'
                       : 'border-neutral-200 hover:border-neutral-400'
                   }`}
                 >
-                  {idx === 0 ? (
+                  {item.type === '3d' ? (
                     <div className="w-full h-full bg-[#0F0F10] text-white flex flex-col items-center justify-center gap-1.5 p-1">
                       <Box className="w-5 h-5 text-[#C6A76E]" />
                       <span className="text-[9px] font-semibold uppercase tracking-wider text-[#C6A76E] text-center leading-tight">
                         360&deg; 3D
                       </span>
                     </div>
-                  ) : idx === 4 ? (
+                  ) : item.type === 'lookbook' ? (
                     <img
                       src={product.lookbookImage}
-                      alt={label}
+                      alt={item.label}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : item.type === 'extra' ? (
+                    <img
+                      src={item.url}
+                      alt={item.label}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
@@ -194,16 +262,18 @@ export const ProductDetailPage: React.FC = () => {
                       silhouette={product.silhouette}
                       colorHex={activeColor.hex}
                       accentHex={activeColor.accentHex}
-                      viewMode={idx === 1 ? 'front' : idx === 2 ? 'detail' : 'fabric'}
+                      pattern={product.pattern}
+                      backdropTint={product.backdropTint}
+                      imageUrl={item.type === 'front' ? product.galleryImages?.[0] : undefined}
+                      viewMode={item.type}
                     />
                   )}
                 </button>
               ))}
             </div>
 
-            {/* Main 3D / Zoomable Stage */}
             <div className="flex-1 min-w-0">
-              {activeGalleryIdx === 0 ? (
+              {activeItem.type === '3d' ? (
                 <div className="relative aspect-[4/5] w-full bg-[#F3F1EC] overflow-hidden border border-neutral-200/80 shadow-sm">
                   <Product3DViewer
                     silhouette={product.silhouette}
@@ -229,10 +299,17 @@ export const ProductDetailPage: React.FC = () => {
                       transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
                     }}
                   >
-                    {activeGalleryIdx === 4 ? (
+                    {activeItem.type === 'lookbook' ? (
                       <img
                         src={product.lookbookImage}
                         alt={`${product.name} editorial lookbook`}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : activeItem.type === 'extra' ? (
+                      <img
+                        src={activeItem.url}
+                        alt={`${product.name} angle`}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
@@ -241,7 +318,10 @@ export const ProductDetailPage: React.FC = () => {
                         silhouette={product.silhouette}
                         colorHex={activeColor.hex}
                         accentHex={activeColor.accentHex}
-                        viewMode={activeGalleryIdx === 1 ? 'front' : activeGalleryIdx === 2 ? 'detail' : 'fabric'}
+                        pattern={product.pattern}
+                        backdropTint={product.backdropTint}
+                        imageUrl={activeItem.type === 'front' ? product.galleryImages?.[0] : undefined}
+                        viewMode={activeItem.type}
                       />
                     )}
                   </div>
@@ -261,9 +341,9 @@ export const ProductDetailPage: React.FC = () => {
               )}
 
               <p className="text-xs text-neutral-500 mt-2.5">
-                View: <span className="font-medium text-neutral-800">{galleryLabels[activeGalleryIdx]}</span>
+                View: <span className="font-medium text-neutral-800">{activeItem.label}</span>
                 {' · '}
-                {activeGalleryIdx === 0
+                {activeItem.type === '3d'
                   ? 'Drag to orbit 360°, scroll to zoom, switch lighting, or upload a custom GLB model.'
                   : 'Click image and move cursor to inspect tailoring and weave.'}
               </p>
@@ -280,12 +360,14 @@ export const ProductDetailPage: React.FC = () => {
             <div>
               <p className="text-xs uppercase tracking-[0.18em] text-[#8A6C3A] font-semibold mb-1.5">
                 {product.brand} &middot; {product.sku}
+                {ageGroupLabel ? ` · ${ageGroupLabel}` : ''}
+                {product.seasonalEdit ? ` · ${product.seasonalEdit}` : ''}
               </p>
               <h1 className="font-display text-3xl lg:text-4xl font-semibold text-neutral-950 leading-tight mb-3">
                 {product.name}
               </h1>
 
-              <div className="flex items-center gap-3 text-sm">
+              <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="inline-flex items-center gap-1 font-medium text-neutral-900 tabular-nums">
                   <Star className="w-4 h-4 fill-[#C6A76E] text-[#C6A76E]" />
                   {product.rating.toFixed(1)}
@@ -301,7 +383,6 @@ export const ProductDetailPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Pricing */}
             <div className="pt-4 border-t border-neutral-200">
               <div className="flex items-baseline gap-3 tabular-nums">
                 <span className="text-2xl font-semibold text-neutral-950">
@@ -379,24 +460,24 @@ export const ProductDetailPage: React.FC = () => {
 
             {/* Quantity & Primary Actions */}
             <div className="space-y-3 pt-2">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <div className="inline-flex items-center border border-neutral-300 h-12">
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     aria-label="Decrease quantity"
-                    className="w-11 h-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                    className="w-10 h-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 cursor-pointer"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
-                  <span className="w-10 text-center text-sm font-medium tabular-nums">
+                  <span className="w-9 text-center text-sm font-medium tabular-nums">
                     {quantity}
                   </span>
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.min(10, q + 1))}
                     aria-label="Increase quantity"
-                    className="w-11 h-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 cursor-pointer"
+                    className="w-10 h-full flex items-center justify-center text-neutral-700 hover:bg-neutral-100 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -423,6 +504,20 @@ export const ProductDetailPage: React.FC = () => {
                       wishlisted ? 'fill-[#C6A76E] text-[#C6A76E]' : 'text-neutral-700'
                     }`}
                   />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleCompare(product.id)}
+                  aria-label="Compare piece"
+                  title="Compare specifications"
+                  className={`w-12 h-12 border flex items-center justify-center transition-colors cursor-pointer ${
+                    compared
+                      ? 'border-[#0F0F10] bg-[#0F0F10] text-[#C6A76E]'
+                      : 'border-neutral-300 hover:border-[#C6A76E] text-neutral-700'
+                  }`}
+                >
+                  <GitCompare className="w-4 h-4" />
                 </button>
               </div>
 
@@ -459,6 +554,35 @@ export const ProductDetailPage: React.FC = () => {
             </div>
           </motion.div>
         </div>
+
+        {/* Complete the Look — Intelligent Matching Outfit Recommendations */}
+        {matchingProducts.length > 0 && (
+          <section className="mt-16 pt-14 border-t border-neutral-200">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div>
+                <p className="text-xs uppercase tracking-[0.18em] text-[#8A6C3A] font-semibold mb-1">
+                  Stylist Pairing &middot; Complete Outfit
+                </p>
+                <h2 className="font-display text-3xl font-semibold text-neutral-950">
+                  Complete the Look — Matching Pairings
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('matching')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-neutral-900 hover:text-[#8A6C3A] cursor-pointer"
+              >
+                <Layers className="w-3.5 h-3.5 text-[#8A6C3A]" />
+                <span>View All Matching Sets</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {matchingProducts.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Customer Reviews Section */}
         <section className="mt-16 pt-14 border-t border-neutral-200">

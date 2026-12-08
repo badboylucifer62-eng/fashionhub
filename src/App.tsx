@@ -1,4 +1,5 @@
 import React from 'react';
+import { GitCompare, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
@@ -7,16 +8,19 @@ import { StoreProvider, useStore } from './context/StoreContext';
 import { AboutPage, ContactPage } from './pages/AboutContactPages';
 import { AccountPage } from './pages/AccountPage';
 import { AdminPage } from './pages/AdminPage';
+import { AIStudioPage } from './pages/AIStudioPage';
 import { CartPage } from './pages/CartPage';
 import { CatalogPage } from './pages/CatalogPage';
 import { CheckoutPage } from './pages/CheckoutPage';
+import { ComparePage } from './pages/ComparePage';
 import { HomePage } from './pages/HomePage';
+import { MatchingCollectionsPage } from './pages/MatchingCollectionsPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ShowroomPage } from './pages/ShowroomPage';
 import { WishlistPage } from './pages/WishlistPage';
 
 const StorefrontRouter: React.FC = () => {
-  const { route, selectedProductId, toasts } = useStore();
+  const { route, selectedProductId, toasts, compareIds, clearCompare, navigate } = useStore();
   const reduceMotion = useReducedMotion();
 
   const renderPage = () => {
@@ -35,6 +39,12 @@ const StorefrontRouter: React.FC = () => {
         return <CatalogPage mode="collections" />;
       case 'offers':
         return <CatalogPage mode="offers" />;
+      case 'matching':
+        return <MatchingCollectionsPage />;
+      case 'ai-studio':
+        return <AIStudioPage />;
+      case 'compare':
+        return <ComparePage />;
       case 'showroom':
         return <ShowroomPage />;
       case 'about':
@@ -77,6 +87,28 @@ const StorefrontRouter: React.FC = () => {
         </AnimatePresence>
       </main>
       {route !== 'showroom' && <Footer />}
+
+      {/* Floating Comparison Bar (when pieces selected) */}
+      {compareIds.length > 0 && route !== 'compare' && route !== 'showroom' && (
+        <div className="fixed bottom-5 left-5 z-40 flex items-center bg-[#0F0F10] text-white border border-[#C6A76E]/70 shadow-xl">
+          <button
+            type="button"
+            onClick={() => navigate('compare')}
+            className="px-4 py-3 text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 hover:text-[#C6A76E] transition-colors cursor-pointer"
+          >
+            <GitCompare className="w-4 h-4 text-[#C6A76E]" />
+            <span>Compare ({compareIds.length}/4)</span>
+          </button>
+          <button
+            type="button"
+            onClick={clearCompare}
+            aria-label="Clear comparison tray"
+            className="px-2.5 py-3 border-l border-white/15 text-neutral-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Toast Feedback Stack */}
       {toasts.length > 0 && (

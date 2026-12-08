@@ -1,14 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Box, Check, Compass, Copy } from 'lucide-react';
+import { ArrowRight, Box, Check, Compass, Copy, Layers, Sparkles } from 'lucide-react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { ProductCard } from '../components/ProductCard';
-import { COUPON_CODES, EDITORIAL_IMAGES, TESTIMONIALS } from '../data/catalog';
+import { EDITORIAL_IMAGES, MATCHING_SETS, TESTIMONIALS } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 
-type ShowcaseTab = 'new' | 'trending' | 'bestsellers';
+type ShowcaseTab = 'new' | 'trending' | 'bestsellers' | 'daily';
 
 export const HomePage: React.FC = () => {
-  const { products, navigate, subscribeNewsletter } = useStore();
+  const { products, coupons, collections, navigate, subscribeNewsletter } = useStore();
   const [activeTab, setActiveTab] = useState<ShowcaseTab>('new');
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterSubmitting, setNewsletterSubmitting] = useState(false);
@@ -29,12 +29,28 @@ export const HomePage: React.FC = () => {
   const showcaseProducts = useMemo(() => {
     if (activeTab === 'new') return products.filter((p) => p.isNewArrival).slice(0, 5);
     if (activeTab === 'trending') return products.filter((p) => p.isTrending).slice(0, 5);
+    if (activeTab === 'daily') {
+      const dailyTagged = products.filter(
+        (p) => Boolean(p.dailyUpdateNote) || p.isCustomDb || p.isNewArrival
+      );
+      return dailyTagged.slice(0, 5);
+    }
     return products.filter((p) => p.isBestSeller).slice(0, 5);
   }, [activeTab, products]);
 
   const featured3dProduct = useMemo(
-    () => products.find((p) => p.id === 'fh-w-11') || products[0],
+    () => products.find((p) => p.id === 'women_chanderi_saree_11') || products[0],
     [products]
+  );
+
+  const seasonalCollections = useMemo(
+    () => collections.filter((c) => !c.isDailyUpdate).slice(0, 3),
+    [collections]
+  );
+
+  const dailyUpdates = useMemo(
+    () => collections.filter((c) => c.isDailyUpdate).slice(0, 2),
+    [collections]
   );
 
   const handleHeroPointerMove = (e: React.PointerEvent<HTMLElement>) => {
@@ -76,7 +92,6 @@ export const HomePage: React.FC = () => {
         onPointerLeave={() => setHeroTilt({ rx: 0, ry: 0 })}
         className="relative w-full min-h-[600px] sm:min-h-[680px] lg:min-h-[760px] xl:min-h-[820px] overflow-hidden bg-[#0F0F10] flex items-end"
       >
-        {/* Parallax Editorial Campaign Backdrop */}
         <motion.div
           style={reduceMotion ? undefined : { y: heroBgY }}
           className="absolute inset-0 scale-[1.06]"
@@ -89,15 +104,11 @@ export const HomePage: React.FC = () => {
           />
         </motion.div>
 
-        {/* Cinematic Obsidian & Warm Vignette */}
         <div className="absolute inset-0 bg-gradient-to-t from-[#0F0F10] via-[#0F0F10]/45 to-[#0F0F10]/20" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#0F0F10]/85 via-[#0F0F10]/30 to-transparent" />
-
-        {/* Architectural Hairline Accent Frame */}
         <div className="hidden lg:block absolute inset-x-10 inset-y-8 border border-[#C6A76E]/20 pointer-events-none" />
 
         <div className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-16 lg:py-20 flex flex-col lg:flex-row lg:items-end justify-between gap-10">
-          {/* Left Campaign Typography */}
           <motion.div
             initial={reduceMotion ? false : { opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
@@ -105,13 +116,13 @@ export const HomePage: React.FC = () => {
             className="max-w-2xl text-white"
           >
             <p className="text-xs font-semibold tracking-[0.26em] uppercase text-[#C6A76E] mb-3.5">
-              Autumn / Winter &middot; 3D Atelier Capsule
+              Autumn / Winter &middot; {products.length} Curated Silhouettes
             </p>
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl xl:text-[68px] font-semibold leading-[1.03] tracking-tight text-balance mb-5">
               Tailored Forms for Modern Wardrobes
             </h1>
             <p className="text-sm sm:text-base text-neutral-300 max-w-lg leading-relaxed mb-8">
-              Discover Belgian linen, 240 GSM Supima essentials, and handloom Chanderi weaves—now inspectable in 360&deg; interactive 3D across our flagship virtual showroom.
+              Discover Belgian linen, 240 GSM Supima essentials, handloom Chanderi weaves, coordinated family ensembles, and interactive 360&deg; 3D inspection.
             </p>
             <div className="flex flex-wrap items-center gap-4">
               <button
@@ -124,74 +135,76 @@ export const HomePage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => navigate('showroom')}
+                onClick={() => navigate('matching')}
                 className="px-7 py-3.5 bg-[#0F0F10]/85 text-white border border-[#C6A76E]/70 text-xs font-semibold tracking-wider uppercase hover:bg-[#C6A76E] hover:text-[#0F0F10] transition-colors inline-flex items-center gap-2.5 whitespace-nowrap cursor-pointer"
+              >
+                <Layers className="w-4 h-4" />
+                <span>Matching Outfits</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('showroom')}
+                className="px-4 py-3.5 text-neutral-200 text-xs font-medium tracking-wider uppercase underline underline-offset-8 hover:text-[#C6A76E] transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
               >
                 <Compass className="w-4 h-4" />
                 <span>Enter 3D Showroom</span>
               </button>
-              <button
-                type="button"
-                onClick={() => navigate('collections')}
-                className="px-4 py-3.5 text-neutral-200 text-xs font-medium tracking-wider uppercase underline underline-offset-8 hover:text-[#C6A76E] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                All Collections
-              </button>
             </div>
           </motion.div>
 
-          {/* Right Floating 3D Atelier Preview Object */}
-          <motion.div
-            style={reduceMotion ? undefined : { y: heroCardY }}
-            initial={reduceMotion ? false : { opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.75, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-            className="hidden md:block w-[320px] xl:w-[350px] shrink-0"
-          >
-            <div
-              style={
-                reduceMotion
-                  ? undefined
-                  : {
-                      transform: `perspective(1100px) rotateX(${heroTilt.rx}deg) rotateY(${heroTilt.ry}deg)`,
-                      transition: heroTilt.rx === 0 ? 'transform 350ms ease-out' : 'transform 90ms linear',
-                    }
-              }
-              className="bg-[#1D1D1F]/95 border border-[#C6A76E]/45 p-4 shadow-2xl text-white"
+          {featured3dProduct && (
+            <motion.div
+              style={reduceMotion ? undefined : { y: heroCardY }}
+              initial={reduceMotion ? false : { opacity: 0, y: 28 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.75, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+              className="hidden md:block w-[320px] xl:w-[350px] shrink-0"
             >
-              <div className="relative aspect-[4/3] overflow-hidden bg-[#0F0F10] mb-3.5">
-                <img
-                  src={featured3dProduct.lookbookImage}
-                  alt={featured3dProduct.name}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-                <span className="absolute top-2.5 left-2.5 px-2.5 py-1 bg-[#0F0F10]/90 border border-[#C6A76E]/50 text-[10px] font-semibold uppercase tracking-widest text-[#C6A76E] inline-flex items-center gap-1">
-                  <Box className="w-3 h-3" />
-                  <span>3D Interactive Piece</span>
-                </span>
+              <div
+                style={
+                  reduceMotion
+                    ? undefined
+                    : {
+                        transform: `perspective(1100px) rotateX(${heroTilt.rx}deg) rotateY(${heroTilt.ry}deg)`,
+                        transition: heroTilt.rx === 0 ? 'transform 350ms ease-out' : 'transform 90ms linear',
+                      }
+                }
+                className="bg-[#1D1D1F]/95 border border-[#C6A76E]/45 p-4 shadow-2xl text-white"
+              >
+                <div className="relative aspect-[4/3] overflow-hidden bg-[#0F0F10] mb-3.5">
+                  <img
+                    src={featured3dProduct.lookbookImage}
+                    alt={featured3dProduct.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  <span className="absolute top-2.5 left-2.5 px-2.5 py-1 bg-[#0F0F10]/90 border border-[#C6A76E]/50 text-[10px] font-semibold uppercase tracking-widest text-[#C6A76E] inline-flex items-center gap-1">
+                    <Box className="w-3 h-3" />
+                    <span>3D Interactive Piece</span>
+                  </span>
+                </div>
+                <p className="text-[10px] uppercase tracking-[0.2em] text-[#C6A76E]">
+                  {featured3dProduct.collectionName}
+                </p>
+                <p className="font-display text-xl font-semibold text-white mt-0.5 truncate">
+                  {featured3dProduct.name}
+                </p>
+                <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between">
+                  <span className="text-sm font-semibold tabular-nums text-neutral-100">
+                    ₹{featured3dProduct.price.toLocaleString('en-IN')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => navigate('product', featured3dProduct.id)}
+                    className="text-xs font-semibold uppercase tracking-wider text-[#C6A76E] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Inspect 3D</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-[#C6A76E]">
-                {featured3dProduct.collectionName}
-              </p>
-              <p className="font-display text-xl font-semibold text-white mt-0.5 truncate">
-                {featured3dProduct.name}
-              </p>
-              <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between">
-                <span className="text-sm font-semibold tabular-nums text-neutral-100">
-                  ₹{featured3dProduct.price.toLocaleString('en-IN')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => navigate('product', featured3dProduct.id)}
-                  className="text-xs font-semibold uppercase tracking-wider text-[#C6A76E] hover:text-white inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Inspect 3D</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </motion.div>
+            </motion.div>
+          )}
         </div>
       </section>
 
@@ -217,7 +230,7 @@ export const HomePage: React.FC = () => {
             onClick={() => navigate('collections')}
             className="text-xs font-semibold uppercase tracking-wider text-neutral-900 inline-flex items-center gap-1.5 hover:text-[#8A6C3A] transition-colors cursor-pointer self-start sm:self-auto"
           >
-            <span>View Full Catalog</span>
+            <span>View Full Catalog ({products.length} Pieces)</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -226,19 +239,19 @@ export const HomePage: React.FC = () => {
           {[
             {
               title: 'Shop Men',
-              subtitle: 'Tailored Jackets · Oxford Shirts · Selvedge Denim',
+              subtitle: 'T-Shirts · Shirts · Jeans · Trousers · Ethnic · Footwear',
               image: EDITORIAL_IMAGES.men,
               route: 'men' as const,
             },
             {
               title: 'Shop Women',
-              subtitle: 'Mulberry Silk Dresses · Chanderi Sarees · Kurtis',
+              subtitle: 'Dresses · Kurtis · Sarees · Lehengas · Footwear · Jewellery',
               image: EDITORIAL_IMAGES.women,
               route: 'women' as const,
             },
             {
               title: 'Shop Kids',
-              subtitle: 'Organic Cotton Knits · Chambray · Court Sneakers',
+              subtitle: 'Baby 0–2Y · Boys & Girls 2–12Y · Teens 13–18Y',
               image: EDITORIAL_IMAGES.kids,
               route: 'kids' as const,
             },
@@ -307,7 +320,7 @@ export const HomePage: React.FC = () => {
         </div>
       </motion.section>
 
-      {/* 4. New Arrivals / Trending Products / Best Sellers Switcher */}
+      {/* 4. New Arrivals / Trending / Best Sellers / Daily Fashion Updates Switcher */}
       <motion.section
         initial={reduceMotion ? false : { opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -318,22 +331,25 @@ export const HomePage: React.FC = () => {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
           <div>
             <p className="text-xs tracking-[0.18em] uppercase text-[#8A6C3A] font-semibold mb-1">
-              Season Highlights
+              Live Trend Curation
             </p>
             <h2 className="font-display text-3xl lg:text-4xl font-semibold text-neutral-950">
               {activeTab === 'new'
                 ? 'New Arrivals'
                 : activeTab === 'trending'
                 ? 'Trending Products'
+                : activeTab === 'daily'
+                ? 'Daily Fashion Updates'
                 : 'Best Sellers'}
             </h2>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-[#F4F4F2] border border-neutral-200 self-start md:self-auto">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F4F4F2] border border-neutral-200 self-start md:self-auto">
             {[
               { id: 'new' as const, label: 'New Arrivals' },
               { id: 'trending' as const, label: 'Trending Now' },
               { id: 'bestsellers' as const, label: 'Best Sellers' },
+              { id: 'daily' as const, label: 'Daily Updates' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -368,23 +384,120 @@ export const HomePage: React.FC = () => {
         </div>
       </motion.section>
 
-      {/* 5. Exclusive & Seasonal Collections Split */}
+      {/* 5. Matching Fashion Collections Spotlight */}
       <motion.section
         initial={reduceMotion ? false : { opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.12 }}
         transition={{ duration: 0.5 }}
-        className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 lg:py-20 border-t border-neutral-200/80"
+        className="bg-[#FAF9F7] border-y border-neutral-200/80"
       >
-        <div className="mb-8">
-          <p className="text-xs tracking-[0.18em] uppercase text-[#8A6C3A] font-semibold mb-1.5">
-            Exclusive &amp; Seasonal Collections
-          </p>
-          <h2 className="font-display text-3xl lg:text-4xl font-semibold text-neutral-950">
-            Signature Capsules
-          </h2>
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 lg:py-16">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
+            <div>
+              <p className="text-xs tracking-[0.18em] uppercase text-[#8A6C3A] font-semibold mb-1.5">
+                Intelligent Wardrobe Styling
+              </p>
+              <h2 className="font-display text-3xl lg:text-4xl font-semibold text-neutral-950">
+                Matching Fashion Collections
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('matching')}
+              className="px-6 py-3 bg-[#0F0F10] text-white text-xs font-semibold uppercase tracking-wider hover:bg-[#8A6C3A] transition-colors inline-flex items-center gap-2 self-start lg:self-auto cursor-pointer"
+            >
+              <Layers className="w-4 h-4 text-[#C6A76E]" />
+              <span>Explore All 9 Matching Modes</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {MATCHING_SETS.slice(0, 3).map((setItem) => (
+              <div
+                key={setItem.id}
+                className="bg-white border border-neutral-200 hover:border-[#C6A76E] transition-colors p-6 flex flex-col justify-between gap-5"
+              >
+                <div>
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#8A6C3A]">
+                    {setItem.occasion} &middot; Save {setItem.bundleDiscountPct}%
+                  </span>
+                  <h3 className="font-display text-2xl font-semibold text-neutral-950 mt-1.5 mb-2">
+                    {setItem.title}
+                  </h3>
+                  <p className="text-sm text-neutral-600 leading-relaxed">{setItem.subtitle}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('matching')}
+                  className="self-start inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-neutral-950 border-b border-neutral-950 pb-1 hover:text-[#8A6C3A] hover:border-[#8A6C3A] cursor-pointer"
+                >
+                  <span>Shop Coordinated Look</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </motion.section>
+
+      {/* 6. Exclusive & Seasonal Collections + Daily Runway Dispatches */}
+      <motion.section
+        initial={reduceMotion ? false : { opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.12 }}
+        transition={{ duration: 0.5 }}
+        className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 lg:py-20"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div>
+            <p className="text-xs tracking-[0.18em] uppercase text-[#8A6C3A] font-semibold mb-1.5">
+              Exclusive &amp; Seasonal Collections
+            </p>
+            <h2 className="font-display text-3xl lg:text-4xl font-semibold text-neutral-950">
+              Signature Capsules &amp; Daily Updates
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('ai-studio')}
+            className="px-5 py-2.5 border border-[#0F0F10] text-neutral-950 hover:bg-[#0F0F10] hover:text-[#C6A76E] text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2 transition-colors self-start cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Open AI Design Studio</span>
+          </button>
         </div>
 
+        {/* Live Seasonal Collection Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+          {seasonalCollections.map((col, idx) => (
+            <div
+              key={col.id}
+              className="border border-neutral-200 hover:border-[#C6A76E] transition-colors flex flex-col justify-between p-6 bg-white"
+            >
+              <div>
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[#8A6C3A] font-semibold mb-2">
+                  {col.season} {col.highlightTag ? `· ${col.highlightTag}` : ''}
+                </p>
+                <h3 className="font-display text-2xl font-semibold text-neutral-950 mb-2">
+                  {col.title}
+                </h3>
+                <p className="text-sm text-neutral-600 leading-relaxed mb-6">{col.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('collections', null, { season: col.season })}
+                className="self-start inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-950 border-b border-neutral-950 pb-1 hover:text-[#8A6C3A] hover:border-[#8A6C3A] cursor-pointer"
+              >
+                <span>Shop {col.season} Edit</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              {idx < 0 && null}
+            </div>
+          ))}
+        </div>
+
+        {/* Editorial Visual Split + Daily Runway Updates */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-stretch">
           <div className="group border border-neutral-200 hover:border-[#C6A76E] transition-colors flex flex-col">
             <div className="aspect-[4/3] w-full overflow-hidden bg-[#F4F4F2]">
@@ -398,21 +511,22 @@ export const HomePage: React.FC = () => {
             <div className="p-6 lg:p-8 flex flex-col justify-between flex-1">
               <div>
                 <p className="text-xs uppercase tracking-widest text-[#8A6C3A] font-semibold mb-2">
-                  Festive Capsule &middot; Kora Loom
+                  {dailyUpdates[0]?.highlightTag || 'Festive Capsule · Kora Loom'}
                 </p>
                 <h3 className="font-display text-2xl lg:text-3xl font-semibold text-neutral-950 mb-2">
-                  Heritage Handloom &amp; Festive Couture
+                  {dailyUpdates[0]?.title || 'Heritage Handloom & Festive Couture'}
                 </h3>
                 <p className="text-sm text-neutral-600 leading-relaxed mb-6">
-                  Pure mulberry silk Chanderi sarees woven with antique zari alongside structured midnight velvet bandhgala jackets.
+                  {dailyUpdates[0]?.subtitle ||
+                    'Pure mulberry silk Chanderi sarees woven with antique zari alongside structured midnight velvet bandhgala jackets.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => navigate('collections')}
+                onClick={() => navigate('collections', null, { season: 'Festival' })}
                 className="self-start inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-950 border-b border-neutral-950 pb-1 hover:text-[#8A6C3A] hover:border-[#8A6C3A] transition-colors cursor-pointer"
               >
-                <span>Shop Festive Capsule</span>
+                <span>Shop Festive &amp; Wedding Capsule</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -430,21 +544,22 @@ export const HomePage: React.FC = () => {
             <div className="p-6 lg:p-8 flex flex-col justify-between flex-1">
               <div>
                 <p className="text-xs uppercase tracking-widest text-[#8A6C3A] font-semibold mb-2">
-                  Seasonal Edit &middot; Leather &amp; Horology
+                  {dailyUpdates[1]?.highlightTag || 'Seasonal Edit · Leather & Horology'}
                 </p>
                 <h3 className="font-display text-2xl lg:text-3xl font-semibold text-neutral-950 mb-2">
-                  Footwear &amp; Leather Atelier
+                  {dailyUpdates[1]?.title || 'Footwear, Handbags & Leather Atelier'}
                 </h3>
                 <p className="text-sm text-neutral-600 leading-relaxed mb-6">
-                  Blake-stitched calfskin penny loafers, structured geometric crossbody bags, Italian bio-acetate frames, and brushed steel timepieces.
+                  {dailyUpdates[1]?.subtitle ||
+                    'Blake-stitched calfskin penny loafers, structured geometric crossbody bags, Italian bio-acetate frames, and brushed steel timepieces.'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => navigate('collections')}
+                onClick={() => navigate('ai-studio')}
                 className="self-start inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-neutral-950 border-b border-neutral-950 pb-1 hover:text-[#8A6C3A] hover:border-[#8A6C3A] transition-colors cursor-pointer"
               >
-                <span>Shop Footwear &amp; Accessories</span>
+                <span>Co-Design Custom Piece in AI Studio</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -452,7 +567,7 @@ export const HomePage: React.FC = () => {
         </div>
       </motion.section>
 
-      {/* 6. Special Offers Privilege Band */}
+      {/* 7. Special Offers Privilege Band */}
       <motion.section
         initial={reduceMotion ? false : { opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -480,7 +595,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {COUPON_CODES.map((coupon) => (
+            {coupons.map((coupon) => (
               <div
                 key={coupon.code}
                 className="bg-white border border-neutral-200 hover:border-[#C6A76E] transition-colors p-6 flex flex-col justify-between gap-4"
@@ -521,7 +636,7 @@ export const HomePage: React.FC = () => {
         </div>
       </motion.section>
 
-      {/* 7. Customer Testimonials & Newsletter Subscription */}
+      {/* 8. Customer Testimonials & Newsletter Subscription */}
       <motion.section
         initial={reduceMotion ? false : { opacity: 0, y: 20 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -567,7 +682,7 @@ export const HomePage: React.FC = () => {
               Receive Early Capsule Access
             </h3>
             <p className="text-sm text-neutral-300 leading-relaxed">
-              Join our editorial mailing list for seasonal lookbooks, 3D capsule previews, handloom restocks, and private privileges.
+              Join our editorial mailing list for seasonal lookbooks, daily fashion dispatches, handloom restocks, and private privileges.
             </p>
           </div>
 

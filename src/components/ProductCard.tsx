@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Box, Heart, Plus, Star } from 'lucide-react';
+import { Box, GitCompare, Heart, Plus, Star } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
+import { KIDS_AGE_GROUPS } from '../data/taxonomy';
 import type { Product } from '../types/store';
 import { GarmentVisual } from './GarmentVisual';
 
@@ -10,7 +11,7 @@ interface ProductCardProps {
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
-  const { navigate, addToCart, toggleWishlist, isWishlisted } = useStore();
+  const { navigate, addToCart, toggleWishlist, isWishlisted, compareIds, toggleCompare } = useStore();
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
   const cardRef = useRef<HTMLElement | null>(null);
@@ -21,7 +22,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     ((product.originalPrice - product.price) / product.originalPrice) * 100
   );
   const wishlisted = isWishlisted(product.id);
+  const compared = compareIds.includes(product.id);
   const defaultSize = product.sizes[Math.min(1, product.sizes.length - 1)] || product.sizes[0];
+  const ageLabel = product.ageGroup
+    ? KIDS_AGE_GROUPS.find((a) => a.id === product.ageGroup)?.label
+    : undefined;
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
     if (reduceMotion || e.pointerType !== 'mouse' || !cardRef.current) return;
@@ -50,43 +55,67 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           ? undefined
           : {
               transform: `perspective(1000px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-              transition: tilt.rx === 0 && tilt.ry === 0 ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)' : 'transform 90ms linear',
+              transition:
+                tilt.rx === 0 && tilt.ry === 0
+                  ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)'
+                  : 'transform 90ms linear',
             }
       }
       className="group flex flex-col bg-white will-change-transform"
     >
       {/* Studio Image Canvas */}
-      <div className="relative aspect-[4/5] w-full bg-[#F4F4F2] overflow-hidden border border-neutral-200/70 group-hover:border-[#C6A76E]/70 transition-colors duration-300">
+      <div
+        className="relative aspect-[4/5] w-full overflow-hidden border border-neutral-200/70 group-hover:border-[#C6A76E]/70 transition-colors duration-300"
+        style={{ backgroundColor: product.backdropTint || '#F4F4F2' }}
+      >
         <button
           type="button"
           onClick={() => navigate('product', product.id)}
           className="w-full h-full block text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-neutral-900"
-          aria-label={`View ${product.name} in 3D`}
+          aria-label={`View ${product.name}`}
         >
           <div className="w-full h-full transition-transform duration-500 ease-out group-hover:scale-[1.03]">
             <GarmentVisual
               silhouette={product.silhouette}
               colorHex={activeColor.hex}
               accentHex={activeColor.accentHex}
+              pattern={product.pattern}
+              backdropTint={product.backdropTint}
+              imageUrl={product.galleryImages?.[0]}
             />
           </div>
         </button>
 
-        {/* Quiet Corner Controls */}
-        <button
-          type="button"
-          onClick={() => void toggleWishlist(product.id)}
-          aria-label={wishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
-          className="absolute top-3 right-3 w-9 h-9 bg-white/95 hover:bg-[#0F0F10] hover:text-white flex items-center justify-center border border-neutral-200/80 transition-colors cursor-pointer"
-        >
-          <Heart
-            className={`w-4 h-4 transition-colors ${
-              wishlisted ? 'fill-[#C6A76E] text-[#C6A76E]' : 'text-current'
+        {/* Quiet Corner Controls (Wishlist + Compare) */}
+        <div className="absolute top-3 right-3 flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={() => void toggleWishlist(product.id)}
+            aria-label={wishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+            className="w-9 h-9 bg-white/95 hover:bg-[#0F0F10] hover:text-white flex items-center justify-center border border-neutral-200/80 transition-colors cursor-pointer"
+          >
+            <Heart
+              className={`w-4 h-4 transition-colors ${
+                wishlisted ? 'fill-[#C6A76E] text-[#C6A76E]' : 'text-current'
+              }`}
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleCompare(product.id)}
+            title={compared ? 'Remove from Compare' : 'Compare piece'}
+            aria-label={compared ? `Remove ${product.name} from comparison` : `Add ${product.name} to comparison`}
+            className={`w-9 h-9 flex items-center justify-center border transition-colors cursor-pointer ${
+              compared
+                ? 'bg-[#0F0F10] text-[#C6A76E] border-[#C6A76E]'
+                : 'bg-white/95 text-neutral-700 border-neutral-200/80 opacity-0 group-hover:opacity-100 hover:bg-[#0F0F10] hover:text-white'
             }`}
-          />
-        </button>
+          >
+            <GitCompare className="w-3.5 h-3.5" />
+          </button>
+        </div>
 
-        {/* 3D Studio Indicator on Hover */}
+        {/* Minimal Status Indicator */}
         <div className="absolute top-3 left-3 flex flex-col gap-1.5 pointer-events-none">
           {product.stock <= 12 && (
             <span className="bg-white/95 px-2 py-0.5 text-[10px] font-semibold text-neutral-900 uppercase tracking-wider border border-neutral-200">
@@ -117,7 +146,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
       <div className="pt-3.5 flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500 tracking-wide uppercase">
           <span className="truncate">
-            {product.brand} &middot; {product.category}
+            {ageLabel ? `${ageLabel} · ` : ''}
+            {product.subcategory || product.category}
           </span>
           <span className="inline-flex items-center gap-1 text-neutral-800 shrink-0 tabular-nums">
             <Star className="w-3 h-3 fill-[#C6A76E] text-[#C6A76E]" />

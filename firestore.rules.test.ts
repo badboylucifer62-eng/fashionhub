@@ -78,4 +78,19 @@ export const DIRTY_DOZEN_CASES = [
     payload: { quantity: 500 },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '13. Unauthorized Catalog Price Manipulation',
+    collection: '/catalog_products/prod_1',
+    auth: { uid: 'customer_uid', email_verified: true },
+    payload: { price: 1 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '14. Unauthorized Coupon Injection',
+    collection: '/catalog_coupons/FREE100',
+    auth: { uid: 'customer_uid', email_verified: true },
+    payload: { code: 'FREE100', type: 'percent', value: 100, active: true },
+    expected: 'PERMISSION_DENIED',
+  },
 ];
+

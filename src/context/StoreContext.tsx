@@ -26,12 +26,16 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { COUPON_CODES, PRODUCTS } from '../data/catalog';
+import { COUPON_CODES, DEFAULT_COLLECTIONS, PRODUCTS } from '../data/catalog';
 import { OperationType, auth, db, googleProvider, handleFirestoreError } from '../lib/firebase';
 import type {
   CartItem,
+  CatalogCategoryRecord,
   CouponDefinition,
+  CustomerAccountSummary,
+  FashionCollectionRecord,
   InquiryRecord,
+  KidsAgeGroup,
   NewsletterRecord,
   OrderRecord,
   PageRoute,
@@ -46,12 +50,21 @@ interface ToastMessage {
   tone?: 'default' | 'success' | 'error';
 }
 
+export interface CatalogPresetFilter {
+  category?: string;
+  subcategory?: string;
+  ageGroup?: KidsAgeGroup | 'all';
+  season?: string;
+}
+
 interface StoreContextValue {
   route: PageRoute;
   selectedProductId: string | null;
   searchQuery: string;
   setSearchQuery: (q: string) => void;
-  navigate: (route: PageRoute, productId?: string | null) => void;
+  catalogPreset: CatalogPresetFilter | null;
+  clearCatalogPreset: () => void;
+  navigate: (route: PageRoute, productId?: string | null, preset?: CatalogPresetFilter) => void;
 
   user: User | null;
   authReady: boolean;
@@ -62,10 +75,24 @@ interface StoreContextValue {
   updateCustomerProfile: (name: string, phone: string) => Promise<void>;
 
   products: Product[];
+  customCategories: CatalogCategoryRecord[];
+  coupons: CouponDefinition[];
+  collections: FashionCollectionRecord[];
+
   updateProductOverride: (
     productId: string,
-    patch: Partial<Pick<Product, 'model3dUrl' | 'price' | 'stock'>>
+    patch: Partial<Pick<Product, 'model3dUrl' | 'price' | 'originalPrice' | 'stock' | 'isNewArrival' | 'isTrending' | 'isBestSeller'>>
   ) => void;
+  saveAdminProduct: (
+    productInput: Omit<Product, 'createdAtOrder' | 'seedReviews' | 'popularityScore'> & { id?: string }
+  ) => Promise<void>;
+  deleteAdminProduct: (productId: string) => Promise<void>;
+  saveAdminCategory: (cat: Omit<CatalogCategoryRecord, 'id'> & { id?: string }) => Promise<void>;
+  deleteAdminCategory: (categoryId: string) => Promise<void>;
+  saveAdminCoupon: (coupon: CouponDefinition) => Promise<void>;
+  deleteAdminCoupon: (couponId: string) => Promise<void>;
+  saveFashionCollection: (col: Omit<FashionCollectionRecord, 'id'> & { id?: string }) => Promise<void>;
+  deleteFashionCollection: (collectionId: string) => Promise<void>;
 
   signInWithGoogle: () => Promise<void>;
   registerWithEmail: (name: string, email: string, password: string) => Promise<void>;
@@ -79,9 +106,14 @@ interface StoreContextValue {
 
   cart: CartItem[];
   wishlist: string[];
+  compareIds: string[];
+  toggleCompare: (productId: string) => void;
+  clearCompare: () => void;
+
   addresses: SavedAddress[];
   orders: OrderRecord[];
   adminOrders: OrderRecord[];
+  adminCustomers: CustomerAccountSummary[];
   adminInquiries: InquiryRecord[];
   adminNewsletter: NewsletterRecord[];
   reviewsByProduct: Record<string, ProductReview[]>;
@@ -137,6 +169,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [route, setRoute] = useState<PageRoute>('home');
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [catalogPreset, setCatalogPreset] = useState<CatalogPresetFilter | null>(null);
 
   const [user, setUser] = useState<User | null>(null);
   const [authRefreshTick, setAuthRefreshTick] = useState(0);
@@ -162,14 +195,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
+  const [compareIds, setCompareIds] = useState<string[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [adminOrders, setAdminOrders] = useState<OrderRecord[]>([]);
+  const [adminCustomers, setAdminCustomers] = useState<CustomerAccountSummary[]>([]);
   const [adminInquiries, setAdminInquiries] = useState<InquiryRecord[]>([]);
   const [adminNewsletter, setAdminNewsletter] = useState<NewsletterRecord[]>([]);
   const [hasAdminDoc, setHasAdminDoc] = useState(false);
+
+  const [firestoreProducts, setFirestoreProducts] = useState<Product[]>([]);
+  const [customCategories, setCustomCategories] = useState<CatalogCategoryRecord[]>([]);
+  const [firestoreCoupons, setFirestoreCoupons] = useState<CouponDefinition[]>([]);
+  const [firestoreCollections, setFirestoreCollections] = useState<FashionCollectionRecord[]>([]);
+
   const [productOverrides, setProductOverrides] = useState<
-    Record<string, Partial<Pick<Product, 'model3dUrl' | 'price' | 'stock'>>>
+    Record<
+      string,
+      Partial<
+        Pick<
+          Product,
+          'model3dUrl' | 'price' | 'originalPrice' | 'stock' | 'isNewArrival' | 'isTrending' | 'isBestSeller'
+        >
+      >
+    >
   >({});
   const [firestoreReviews, setFirestoreReviews] = useState<ProductReview[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<CouponDefinition | null>(null);
@@ -185,23 +234,46 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       (user.email === 'badboylucifer62@gmail.com' || hasAdminDoc)
   );
 
+  // Merge core catalog + Firestore live catalog + session overrides
   const products = useMemo(() => {
-    return PRODUCTS.map((p) => {
-      const ov = productOverrides[p.id];
-      return ov ? { ...p, ...ov } : p;
-    });
-  }, [productOverrides]);
+    const dbById = new Map<string, Product>();
+    for (const fp of firestoreProducts) {
+      dbById.set(fp.id, fp);
+    }
 
-  const updateProductOverride = (
-    productId: string,
-    patch: Partial<Pick<Product, 'model3dUrl' | 'price' | 'stock'>>
-  ) => {
-    setProductOverrides((prev) => ({
-      ...prev,
-      [productId]: { ...prev[productId], ...patch },
-    }));
-    pushToast('Catalog showcase configuration updated.', 'success');
-  };
+    const baseMerged = PRODUCTS.map((p) => {
+      const dbMatch = dbById.get(p.id);
+      const ov = productOverrides[p.id];
+      const merged = dbMatch ? { ...p, ...dbMatch } : p;
+      return ov ? { ...merged, ...ov } : merged;
+    });
+
+    const coreIdSet = new Set(PRODUCTS.map((p) => p.id));
+    const newlyAdded = firestoreProducts
+      .filter((fp) => !coreIdSet.has(fp.id))
+      .map((fp) => {
+        const ov = productOverrides[fp.id];
+        return ov ? { ...fp, ...ov } : fp;
+      });
+
+    return [...newlyAdded, ...baseMerged];
+  }, [firestoreProducts, productOverrides]);
+
+  const coupons = useMemo(() => {
+    const dbCodes = new Set(firestoreCoupons.map((c) => c.code));
+    return [
+      ...firestoreCoupons.filter((c) => c.active !== false),
+      ...COUPON_CODES.filter((c) => !dbCodes.has(c.code)),
+    ];
+  }, [firestoreCoupons]);
+
+  const collections = useMemo(() => {
+    const dbIds = new Set(firestoreCollections.map((c) => c.id));
+    return [
+      ...firestoreCollections,
+      ...DEFAULT_COLLECTIONS.filter((c) => !dbIds.has(c.id)),
+    ];
+  }, [firestoreCollections]);
 
   const pushToast = (text: string, tone: 'default' | 'success' | 'error' = 'default') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -211,12 +283,248 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }, 3400);
   };
 
-  const navigate = (nextRoute: PageRoute, productId: string | null = null) => {
+  const navigate = (
+    nextRoute: PageRoute,
+    productId: string | null = null,
+    preset?: CatalogPresetFilter
+  ) => {
     setRoute(nextRoute);
     if (productId !== undefined) {
       setSelectedProductId(productId);
     }
+    if (preset) {
+      setCatalogPreset(preset);
+    } else if (nextRoute !== route) {
+      setCatalogPreset(null);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const clearCatalogPreset = () => setCatalogPreset(null);
+
+  const toggleCompare = (productId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(productId)) {
+        pushToast('Removed from comparison.');
+        return prev.filter((id) => id !== productId);
+      }
+      if (prev.length >= 4) {
+        pushToast('Compare up to 4 garments side by side. Remove one first.', 'error');
+        return prev;
+      }
+      pushToast('Added to comparison tray.', 'success');
+      return [...prev, productId];
+    });
+  };
+
+  const clearCompare = () => setCompareIds([]);
+
+  const updateProductOverride = (
+    productId: string,
+    patch: Partial<
+      Pick<
+        Product,
+        'model3dUrl' | 'price' | 'originalPrice' | 'stock' | 'isNewArrival' | 'isTrending' | 'isBestSeller'
+      >
+    >
+  ) => {
+    setProductOverrides((prev) => ({
+      ...prev,
+      [productId]: { ...prev[productId], ...patch },
+    }));
+
+    // Persist to Firestore automatically when Admin edits an item
+    if (isAdminUser) {
+      const target = products.find((p) => p.id === productId);
+      if (target) {
+        const nextProd = { ...target, ...patch };
+        void saveAdminProduct(nextProd).catch(() => {});
+      }
+    } else {
+      pushToast('Catalog showcase configuration updated.', 'success');
+    }
+  };
+
+  const saveAdminProduct = async (
+    productInput: Omit<Product, 'createdAtOrder' | 'seedReviews' | 'popularityScore'> & { id?: string }
+  ) => {
+    if (!user || !isAdminUser) {
+      throw new Error('Administrator authorization required.');
+    }
+    const id =
+      productInput.id && productInput.id.trim().length > 0
+        ? productInput.id.trim().replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64)
+        : `fh_prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const ref = doc(db, 'catalog_products', id);
+    const existingSnap = await getDoc(ref);
+
+    const payload = {
+      id,
+      sku: productInput.sku.trim().slice(0, 40),
+      name: productInput.name.trim().slice(0, 140),
+      department: productInput.department,
+      category: productInput.category.trim().slice(0, 60),
+      subcategory: (productInput.subcategory || '').trim().slice(0, 60),
+      ageGroup: (productInput.ageGroup || '').trim().slice(0, 32),
+      brand: productInput.brand.trim().slice(0, 60),
+      description: productInput.description.trim().slice(0, 1200),
+      fabric: (productInput.fabric || 'Natural Atelier Blend').trim().slice(0, 120),
+      fit: (productInput.fit || 'Tailored Fit').trim().slice(0, 80),
+      careInstructions: (productInput.careInstructions || 'Gentle wash cold.').trim().slice(0, 200),
+      originalPrice: Number(productInput.originalPrice),
+      price: Number(productInput.price),
+      sizes: productInput.sizes.slice(0, 16),
+      colors: productInput.colors.slice(0, 10),
+      stock: Math.max(0, Math.round(Number(productInput.stock))),
+      rating: Number(productInput.rating || 4.8),
+      reviewCount: Math.max(0, Math.round(Number(productInput.reviewCount || 0))),
+      silhouette: productInput.silhouette || 'shirt',
+      pattern: (productInput.pattern || 'solid').slice(0, 40),
+      lookbookImage: (productInput.lookbookImage || '').slice(0, 500),
+      galleryImages: (productInput.galleryImages || []).slice(0, 8),
+      model3dUrl: (productInput.model3dUrl || '').slice(0, 500),
+      isNewArrival: Boolean(productInput.isNewArrival),
+      isTrending: Boolean(productInput.isTrending),
+      isBestSeller: Boolean(productInput.isBestSeller),
+      collectionName: (productInput.collectionName || 'Atelier Capsule').slice(0, 80),
+      seasonalEdit: (productInput.seasonalEdit || 'All-Season').slice(0, 80),
+      offerTag: (productInput.offerTag || '').slice(0, 40),
+      matchingProductIds: (productInput.matchingProductIds || []).slice(0, 16),
+      updatedAt: serverTimestamp(),
+    };
+
+    try {
+      if (existingSnap.exists()) {
+        await updateDoc(ref, payload);
+      } else {
+        await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+      }
+      pushToast(`Saved "${payload.name}" to live catalog.`, 'success');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `catalog_products/${id}`);
+    }
+  };
+
+  const deleteAdminProduct = async (productId: string) => {
+    if (!user || !isAdminUser) throw new Error('Administrator authorization required.');
+    try {
+      await deleteDoc(doc(db, 'catalog_products', productId));
+      pushToast('Product removed from live database catalog.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `catalog_products/${productId}`);
+    }
+  };
+
+  const saveAdminCategory = async (cat: Omit<CatalogCategoryRecord, 'id'> & { id?: string }) => {
+    if (!user || !isAdminUser) throw new Error('Administrator authorization required.');
+    const id =
+      cat.id ||
+      `cat_${cat.department}_${cat.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`.slice(0, 64);
+    const ref = doc(db, 'catalog_categories', id);
+    const snap = await getDoc(ref);
+    const payload = {
+      id,
+      department: cat.department,
+      name: cat.name.trim().slice(0, 60),
+      subcategories: (cat.subcategories || []).slice(0, 20),
+      ageGroup: cat.ageGroup || '',
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      if (snap.exists()) {
+        await updateDoc(ref, payload);
+      } else {
+        await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+      }
+      pushToast(`Category "${payload.name}" saved.`, 'success');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `catalog_categories/${id}`);
+    }
+  };
+
+  const deleteAdminCategory = async (categoryId: string) => {
+    if (!user || !isAdminUser) throw new Error('Administrator authorization required.');
+    try {
+      await deleteDoc(doc(db, 'catalog_categories', categoryId));
+      pushToast('Custom category deleted.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `catalog_categories/${categoryId}`);
+    }
+  };
+
+  const saveAdminCoupon = async (coupon: CouponDefinition) => {
+    if (!user || !isAdminUser) throw new Error('Administrator authorization required.');
+    const code = coupon.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+    const ref = doc(db, 'catalog_coupons', code);
+    const snap = await getDoc(ref);
+    const payload = {
+      code,
+      description: coupon.description.trim().slice(0, 200),
+      type: coupon.type,
+      value: Number(coupon.value),
+      minSubtotal: Number(coupon.minSubtotal),
+      maxDiscount: coupon.maxDiscount ? Number(coupon.maxDiscount) : 0,
+      active: coupon.active !== false,
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      if (snap.exists()) {
+        await updateDoc(ref, payload);
+      } else {
+        await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+      }
+      pushToast(`Coupon ${code} saved.`, 'success');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `catalog_coupons/${code}`);
+    }
+  };
+
+  const deleteAdminCoupon = async (couponId: string) => {
+    if (!user || !isAdminUser) throw new Error('Administrator authorization required.');
+    try {
+      await deleteDoc(doc(db, 'catalog_coupons', couponId));
+      pushToast(`Coupon ${couponId} removed.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `catalog_coupons/${couponId}`);
+    }
+  };
+
+  const saveFashionCollection = async (col: Omit<FashionCollectionRecord, 'id'> & { id?: string }) => {
+    if (!user || !isAdminUser) throw new Error('Administrator authorization required.');
+    const id = col.id || `col_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const ref = doc(db, 'catalog_collections', id);
+    const snap = await getDoc(ref);
+    const payload = {
+      id,
+      title: col.title.trim().slice(0, 100),
+      season: col.season.trim().slice(0, 50),
+      subtitle: col.subtitle.trim().slice(0, 240),
+      department: col.department,
+      highlightTag: (col.highlightTag || '').slice(0, 40),
+      featuredProductIds: (col.featuredProductIds || []).slice(0, 24),
+      isDailyUpdate: Boolean(col.isDailyUpdate),
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      if (snap.exists()) {
+        await updateDoc(ref, payload);
+      } else {
+        await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+      }
+      pushToast(`Published "${payload.title}".`, 'success');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `catalog_collections/${id}`);
+    }
+  };
+
+  const deleteFashionCollection = async (collectionId: string) => {
+    if (!user || !isAdminUser) throw new Error('Administrator authorization required.');
+    try {
+      await deleteDoc(doc(db, 'catalog_collections', collectionId));
+      pushToast('Collection / update deleted.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `catalog_collections/${collectionId}`);
+    }
   };
 
   // Persist local guest cart & wishlist
@@ -302,11 +610,166 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return unsubProfile;
   }, [authReady, user, isVerifiedUser]);
 
+  // Public live catalog, categories, coupons, collections & reviews listeners
+  useEffect(() => {
+    const unsubProd = onSnapshot(
+      collection(db, 'catalog_products'),
+      (snap) => {
+        const list: Product[] = snap.docs.map((d, idx) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            sku: String(data.sku),
+            name: String(data.name),
+            department: data.department,
+            category: String(data.category),
+            subcategory: data.subcategory ? String(data.subcategory) : undefined,
+            ageGroup: data.ageGroup ? (String(data.ageGroup) as KidsAgeGroup) : undefined,
+            brand: String(data.brand),
+            description: String(data.description),
+            fabric: String(data.fabric || 'Atelier Blend'),
+            fit: String(data.fit || 'Tailored Fit'),
+            careInstructions: String(data.careInstructions || 'Cold wash gentle cycle.'),
+            originalPrice: Number(data.originalPrice),
+            price: Number(data.price),
+            sizes: Array.isArray(data.sizes) ? data.sizes.map(String) : ['M'],
+            colors: Array.isArray(data.colors) ? data.colors : [{ name: 'Obsidian', hex: '#1B1B1D', accentHex: '#C6A76E' }],
+            stock: Number(data.stock) || 0,
+            rating: Number(data.rating) || 4.8,
+            reviewCount: Number(data.reviewCount) || 0,
+            silhouette: data.silhouette,
+            pattern: data.pattern || 'solid',
+            lookbookImage: String(data.lookbookImage || '/src/assets/images/hero_fashion_editorial_1796220907284.jpg'),
+            galleryImages: Array.isArray(data.galleryImages) ? data.galleryImages.map(String) : [],
+            model3dUrl: data.model3dUrl ? String(data.model3dUrl) : undefined,
+            isNewArrival: Boolean(data.isNewArrival),
+            isTrending: Boolean(data.isTrending),
+            isBestSeller: Boolean(data.isBestSeller),
+            collectionName: data.collectionName ? String(data.collectionName) : 'Atelier Capsule',
+            seasonalEdit: data.seasonalEdit ? String(data.seasonalEdit) : 'All-Season',
+            seasonalCollections: data.seasonalEdit ? [String(data.seasonalEdit)] : ['All-Season'],
+            offerTag: data.offerTag ? String(data.offerTag) : undefined,
+            matchingProductIds: Array.isArray(data.matchingProductIds) ? data.matchingProductIds.map(String) : [],
+            popularityScore: 95,
+            createdAtOrder: 1000 + idx,
+            seedReviews: [],
+            isCustomDb: true,
+          };
+        });
+        setFirestoreProducts(list);
+      },
+      () => {
+        // Silent fallback to bundled catalog
+      }
+    );
+
+    const unsubCat = onSnapshot(
+      collection(db, 'catalog_categories'),
+      (snap) => {
+        setCustomCategories(
+          snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              department: data.department,
+              name: String(data.name),
+              subcategories: Array.isArray(data.subcategories) ? data.subcategories.map(String) : [],
+              ageGroup: data.ageGroup ? (String(data.ageGroup) as KidsAgeGroup) : undefined,
+            };
+          })
+        );
+      },
+      () => {}
+    );
+
+    const unsubCoup = onSnapshot(
+      collection(db, 'catalog_coupons'),
+      (snap) => {
+        setFirestoreCoupons(
+          snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              code: String(data.code),
+              description: String(data.description),
+              type: data.type,
+              value: Number(data.value),
+              minSubtotal: Number(data.minSubtotal),
+              maxDiscount: data.maxDiscount ? Number(data.maxDiscount) : undefined,
+              active: Boolean(data.active),
+            };
+          })
+        );
+      },
+      () => {}
+    );
+
+    const unsubCol = onSnapshot(
+      collection(db, 'catalog_collections'),
+      (snap) => {
+        setFirestoreCollections(
+          snap.docs.map((d) => {
+            const data = d.data();
+            const dt = data.updatedAt?.toDate ? data.updatedAt.toDate() : new Date();
+            return {
+              id: d.id,
+              title: String(data.title),
+              season: String(data.season),
+              subtitle: String(data.subtitle),
+              department: data.department,
+              highlightTag: data.highlightTag ? String(data.highlightTag) : undefined,
+              featuredProductIds: Array.isArray(data.featuredProductIds)
+                ? data.featuredProductIds.map(String)
+                : [],
+              isDailyUpdate: Boolean(data.isDailyUpdate),
+              createdAtLabel: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+            };
+          })
+        );
+      },
+      () => {}
+    );
+
+    const unsubReviews = onSnapshot(
+      collection(db, 'reviews'),
+      (snap) => {
+        const list: ProductReview[] = snap.docs.map((d) => {
+          const data = d.data();
+          const dt = data.createdAt?.toDate ? data.createdAt.toDate() : new Date();
+          return {
+            id: d.id,
+            productId: String(data.productId),
+            userId: String(data.userId),
+            authorName: String(data.authorName),
+            rating: Number(data.rating),
+            title: String(data.title),
+            comment: String(data.comment),
+            verifiedPurchase: Boolean(data.verifiedPurchase),
+            createdAtLabel: dt.toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            }),
+          };
+        });
+        setFirestoreReviews(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'reviews')
+    );
+
+    return () => {
+      unsubProd();
+      unsubCat();
+      unsubCoup();
+      unsubCol();
+      unsubReviews();
+    };
+  }, []);
+
   // Firestore listeners for cart, wishlist, addresses, orders (only when verified)
   useEffect(() => {
     if (!authReady || !user || !isVerifiedUser) return;
 
-    // Merge guest cart into Firestore once on login
     const syncGuestItems = async () => {
       try {
         const rawCart = localStorage.getItem(LOCAL_CART_KEY);
@@ -470,6 +933,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!authReady || !user || !isAdminUser) {
       setAdminOrders([]);
+      setAdminCustomers([]);
       setAdminInquiries([]);
       setAdminNewsletter([]);
       return;
@@ -512,6 +976,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setAdminOrders(list);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'orders')
+    );
+
+    const unsubUsers = onSnapshot(
+      collection(db, 'users'),
+      (snap) => {
+        const list: CustomerAccountSummary[] = snap.docs.map((d) => {
+          const data = d.data();
+          const dt = data.createdAt?.toDate ? data.createdAt.toDate() : new Date();
+          return {
+            uid: String(data.uid || d.id),
+            displayName: String(data.displayName || 'Guest'),
+            email: String(data.email || ''),
+            phone: data.phone ? String(data.phone) : undefined,
+            createdAtLabel: dt.toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            }),
+          };
+        });
+        setAdminCustomers(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'users')
     );
 
     const unsubInq = onSnapshot(
@@ -561,53 +1048,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     return () => {
       unsubAllOrders();
+      unsubUsers();
       unsubInq();
       unsubNews();
     };
   }, [authReady, user, isAdminUser]);
 
-  // Public product reviews listener
-  useEffect(() => {
-    const unsubReviews = onSnapshot(
-      collection(db, 'reviews'),
-      (snap) => {
-        const list: ProductReview[] = snap.docs.map((d) => {
-          const data = d.data();
-          const dt = data.createdAt?.toDate ? data.createdAt.toDate() : new Date();
-          return {
-            id: d.id,
-            productId: String(data.productId),
-            userId: String(data.userId),
-            authorName: String(data.authorName),
-            rating: Number(data.rating),
-            title: String(data.title),
-            comment: String(data.comment),
-            verifiedPurchase: Boolean(data.verifiedPurchase),
-            createdAtLabel: dt.toLocaleDateString('en-IN', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            }),
-          };
-        });
-        setFirestoreReviews(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'reviews')
-    );
-    return unsubReviews;
-  }, []);
-
   const reviewsByProduct = useMemo(() => {
     const grouped: Record<string, ProductReview[]> = {};
-    for (const product of PRODUCTS) {
-      grouped[product.id] = [...product.seedReviews];
+    for (const product of products) {
+      grouped[product.id] = [...(product.seedReviews || [])];
     }
     for (const r of firestoreReviews) {
       if (!grouped[r.productId]) grouped[r.productId] = [];
       grouped[r.productId].unshift(r);
     }
     return grouped;
-  }, [firestoreReviews]);
+  }, [firestoreReviews, products]);
 
   // Auth Actions
   const signInWithGoogle = async () => {
@@ -903,9 +1360,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const applyCouponCode = (rawCode: string): { ok: boolean; message: string } => {
     const code = rawCode.trim().toUpperCase();
-    const match = COUPON_CODES.find((c) => c.code === code);
+    const match = coupons.find((c) => c.code === code && c.active !== false);
     if (!match) {
-      return { ok: false, message: 'Invalid coupon code. Try FASHION15, FIRST500, or ATELIER20.' };
+      return {
+        ok: false,
+        message: `Invalid coupon code. Available codes: ${coupons.map((c) => c.code).join(', ')}.`,
+      };
     }
     if (cartTotals.subtotal < match.minSubtotal) {
       return {
@@ -1067,6 +1527,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         selectedProductId,
         searchQuery,
         setSearchQuery,
+        catalogPreset,
+        clearCatalogPreset,
         navigate,
         user,
         authReady,
@@ -1076,7 +1538,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         userPhone: profilePhone,
         updateCustomerProfile,
         products,
+        customCategories,
+        coupons,
+        collections,
         updateProductOverride,
+        saveAdminProduct,
+        deleteAdminProduct,
+        saveAdminCategory,
+        deleteAdminCategory,
+        saveAdminCoupon,
+        deleteAdminCoupon,
+        saveFashionCollection,
+        deleteFashionCollection,
         signInWithGoogle,
         registerWithEmail,
         loginWithEmail,
@@ -1088,9 +1561,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         logout,
         cart,
         wishlist,
+        compareIds,
+        toggleCompare,
+        clearCompare,
         addresses,
         orders,
         adminOrders,
+        adminCustomers,
         adminInquiries,
         adminNewsletter,
         reviewsByProduct,
